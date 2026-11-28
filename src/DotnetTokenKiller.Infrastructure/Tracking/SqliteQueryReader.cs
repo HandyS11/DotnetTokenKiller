@@ -186,6 +186,9 @@ internal sealed class SqliteQueryReader(
                 ? parsedSource
                 : RunSource.Run;
 
+            // NULL on a row written before the column existed, or by a dtk that does not know it.
+            int? baselineTokens = await reader.IsDBNullAsync(11, ct).ConfigureAwait(false) ? null : reader.GetInt32(11);
+
             results.Add(new CommandRecord(
                 DateTimeOffset.ParseExact(reader.GetString(0), "O", CultureInfo.InvariantCulture,
                     DateTimeStyles.RoundtripKind),
@@ -196,7 +199,8 @@ internal sealed class SqliteQueryReader(
             {
                 Success = reader.GetInt32(8) != 0,
                 Outcome = outcome,
-                Source = source
+                Source = source,
+                BaselineTokens = baselineTokens
             });
         }
 

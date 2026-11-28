@@ -32,7 +32,8 @@ internal sealed class SqliteSchemaMigrator(Func<SqliteConnection> connectionAcce
                                     execution_time_ms REAL NOT NULL,
                                     success INTEGER NOT NULL DEFAULT 1,
                                     outcome TEXT NOT NULL DEFAULT 'Filtered',
-                                    source TEXT NOT NULL DEFAULT 'Run'
+                                    source TEXT NOT NULL DEFAULT 'Run',
+                                    baseline_tokens INTEGER
                                 );
                                 CREATE INDEX IF NOT EXISTS idx_commands_timestamp ON commands(timestamp);
                                 CREATE INDEX IF NOT EXISTS idx_commands_project_path ON commands(project_path);
@@ -47,6 +48,7 @@ internal sealed class SqliteSchemaMigrator(Func<SqliteConnection> connectionAcce
         await EnsureColumnAsync("success", "INTEGER NOT NULL DEFAULT 1", ct).ConfigureAwait(false);
         await EnsureColumnAsync("outcome", "TEXT NOT NULL DEFAULT 'Filtered'", ct).ConfigureAwait(false);
         await EnsureColumnAsync("source", "TEXT NOT NULL DEFAULT 'Run'", ct).ConfigureAwait(false);
+        await EnsureColumnAsync("baseline_tokens", "INTEGER", ct).ConfigureAwait(false);
     }
 
     /// <summary>Adds a column to the commands table if it is not already present.</summary>

@@ -224,7 +224,8 @@ public sealed class SqliteTracker(
     {
         const string sql = """
                            SELECT timestamp, command, project_path, input_tokens, output_tokens,
-                                  saved_tokens, savings_percentage, execution_time_ms, success, outcome, source
+                                  saved_tokens, savings_percentage, execution_time_ms, success, outcome, source,
+                                  baseline_tokens
                            FROM commands
                            WHERE timestamp >= @since
                              AND (@path IS NULL OR project_path = @path)
@@ -378,8 +379,10 @@ public sealed class SqliteTracker(
         cmd.Transaction = transaction;
         cmd.CommandText = """
                           INSERT INTO commands (timestamp, command, project_path, input_tokens, output_tokens,
-                              saved_tokens, savings_percentage, execution_time_ms, success, outcome, source)
-                          VALUES (@ts, @cmd, @path, @in, @out, @saved, @pct, @ms, @success, @outcome, @source)
+                              saved_tokens, savings_percentage, execution_time_ms, success, outcome, source,
+                              baseline_tokens)
+                          VALUES (@ts, @cmd, @path, @in, @out, @saved, @pct, @ms, @success, @outcome, @source,
+                              @baseline)
                           """;
         cmd.Parameters.AddWithValue("@ts", record.Timestamp.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
         cmd.Parameters.AddWithValue("@cmd", record.Command);
@@ -392,6 +395,7 @@ public sealed class SqliteTracker(
         cmd.Parameters.AddWithValue("@success", record.Success ? 1 : 0);
         cmd.Parameters.AddWithValue("@outcome", record.Outcome.ToString());
         cmd.Parameters.AddWithValue("@source", record.Source.ToString());
+        cmd.Parameters.AddWithValue("@baseline", record.BaselineTokens is { } baseline ? baseline : DBNull.Value);
         await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 

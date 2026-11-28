@@ -28,7 +28,8 @@ public class SqliteTrackerTests : IAsyncDisposable
         DateTimeOffset? timestamp = null,
         bool success = true,
         RunOutcome outcome = RunOutcome.Filtered,
-        RunSource source = RunSource.Run)
+        RunSource source = RunSource.Run,
+        int? baselineTokens = null)
     {
         return new CommandRecord(
             timestamp ?? DateTimeOffset.UtcNow,
@@ -39,7 +40,8 @@ public class SqliteTrackerTests : IAsyncDisposable
         {
             Success = success,
             Outcome = outcome,
-            Source = source
+            Source = source,
+            BaselineTokens = baselineTokens
         };
     }
 
@@ -639,6 +641,118 @@ public class SqliteTrackerTests : IAsyncDisposable
 
             var history = await tracker.GetHistoryAsync(1, null);
             history.Should().ContainSingle().Which.Source.Should().Be(RunSource.Run);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            var dir = Path.GetDirectoryName(dbPath);
+            if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+            {
+                Directory.Delete(dir, true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task RecordAsync_RoundTripsBaselineTokensAsync()
+    {
+        await _sut.RecordAsync(MakeRecord("with", timestamp: DateTimeOffset.UtcNow.AddMinutes(-1), baselineTokens: 42));
+        await _sut.RecordAsync(MakeRecord("without"));
+
+        var history = await _sut.GetHistoryAsync(1, null);
+
+        history.Select(r => (r.Command, r.BaselineTokens)).Should().Equal(("without", null), ("with", 42));
+    }
+
+    [Fact]
+    public async Task LegacyDbWithoutBaselineColumn_IsMigrated_AndOldRowsReadNullAsync()
+    {
+        var dbPath = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName(), "legacy.db");
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(dbPath)!);
+            await using (var connection = new SqliteConnection($"Data Source={dbPath}"))
+            {
+                await connection.OpenAsync();
+                await using var cmd = connection.CreateCommand();
+                cmd.CommandText = """
+                                  CREATE TABLE commands (
+                                      id INTEGER PRIMARY KEY AUTOINCREMENT,
+                                      timestamp TEXT NOT NULL,
+                                      command TEXT NOT NULL,
+                                      project_path TEXT NOT NULL,
+                                      input_tokens INTEGER NOT NULL,
+                                      output_tokens INTEGER NOT NULL,
+                                      saved_tokens INTEGER NOT NULL,
+                                      savings_percentage REAL NOT NULL,
+                                      execution_time_ms REAL NOT NULL,
+                                      success INTEGER NOT NULL DEFAULT 1,
+                                      outcome TEXT NOT NULL DEFAULT 'Filtered',
+                                      source TEXT NOT NULL DEFAULT 'Run'
+                                  );
+                                  INSERT INTO commands (timestamp, command, project_path, input_tokens, output_tokens,
+                                      saved_tokens, savings_percentage, execution_time_ms)
+                                  VALUES (@ts, 'old', '/proj', 1000, 150, 850, 85.0, 500);
+                                  """;
+                cmd.Parameters.AddWithValue("@ts", DateTimeOffset.UtcNow.AddMinutes(-5).ToString("O", CultureInfo.InvariantCulture));
+                await cmd.ExecuteNonQueryAsync();
+            }
+
+            await using var tracker = new SqliteTracker($"Data Source={dbPath}");
+            await tracker.RecordAsync(MakeRecord("new", baselineTokens: 42), default);
+
+            var history = await tracker.GetHistoryAsync(1, null);
+            history.Select(r => (r.Command, r.BaselineTokens)).Should().Equal(("new", 42), ("old", null));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            var dir = Path.GetDirectoryName(dbPath);
+            if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+            {
+                Directory.Delete(dir, true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task OlderInsertWithoutTheBaselineColumn_WorksOnAMigratedDatabaseAsync()
+    {
+        var dbPath = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName(), "shared.db");
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(dbPath)!);
+            await using var tracker = new SqliteTracker($"Data Source={dbPath}");
+            await tracker.RecordAsync(MakeRecord("current", baselineTokens: 42), default);
+            await tracker.GetHistoryAsync(1, null); // folds the journal, so the schema exists
+
+            await using (var connection = new SqliteConnection($"Data Source={dbPath}"))
+            {
+                await connection.OpenAsync();
+                await using var cmd = connection.CreateCommand();
+
+                // Copied verbatim from v0.13.0's SqliteTracker.InsertAsync.
+                cmd.CommandText = """
+                                  INSERT INTO commands (timestamp, command, project_path, input_tokens, output_tokens,
+                                      saved_tokens, savings_percentage, execution_time_ms, success, outcome, source)
+                                  VALUES (@ts, @cmd, @path, @in, @out, @saved, @pct, @ms, @success, @outcome, @source)
+                                  """;
+                cmd.Parameters.AddWithValue("@ts", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
+                cmd.Parameters.AddWithValue("@cmd", "released");
+                cmd.Parameters.AddWithValue("@path", "/proj");
+                cmd.Parameters.AddWithValue("@in", 1000);
+                cmd.Parameters.AddWithValue("@out", 150);
+                cmd.Parameters.AddWithValue("@saved", 850);
+                cmd.Parameters.AddWithValue("@pct", 85.0);
+                cmd.Parameters.AddWithValue("@ms", 500.0);
+                cmd.Parameters.AddWithValue("@success", 1);
+                cmd.Parameters.AddWithValue("@outcome", "Filtered");
+                cmd.Parameters.AddWithValue("@source", "Run");
+                await cmd.ExecuteNonQueryAsync();
+            }
+
+            var history = await tracker.GetHistoryAsync(1, null);
+            history.Select(r => (r.Command, r.BaselineTokens)).Should().Equal(("released", null), ("current", 42));
         }
         finally
         {

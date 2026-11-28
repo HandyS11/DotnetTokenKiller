@@ -52,6 +52,9 @@ internal sealed class PendingRecord
     /// <summary>The <see cref="RunSource"/> name.</summary>
     public string Source { get; init; } = nameof(RunSource.Run);
 
+    /// <summary>Tokens a reader would have received from the raw output; <see langword="null"/> when not recorded.</summary>
+    public int? BaselineTokens { get; init; }
+
     /// <summary>The journal shape of <paramref name="record"/>.</summary>
     /// <param name="record">The record to write.</param>
     public static PendingRecord From(CommandRecord record)
@@ -70,7 +73,8 @@ internal sealed class PendingRecord
             ExecutionTimeMs = record.ExecutionTime.TotalMilliseconds,
             Success = record.Success,
             Outcome = record.Outcome.ToString(),
-            Source = record.Source.ToString()
+            Source = record.Source.ToString(),
+            BaselineTokens = record.BaselineTokens
         };
     }
 
@@ -93,7 +97,8 @@ internal sealed class PendingRecord
         {
             Success = Success,
             Outcome = outcome,
-            Source = source
+            Source = source,
+            BaselineTokens = BaselineTokens
         };
     }
 }
