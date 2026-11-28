@@ -702,7 +702,7 @@ public sealed class LogCommandTests
     }
 
     [Fact]
-    public async Task Run_Filtered_WithMaxLines_ListsFiveFailuresAndNamesItself()
+    public async Task Run_Filtered_WithMaxLines_ListsFiveFailuresAndPointsAtARerunWithoutTheCap()
     {
         var entry = Entry(5, "test");
         var body = string.Concat(Enumerable.Range(1, 12).Select(i => Failure($"MyTests.T{i}", i)))
@@ -718,8 +718,31 @@ public sealed class LogCommandTests
         var lines = writer.ToString().TrimEnd('\n').Split('\n');
         lines[0].Should().Be("FAILURES (12), one line each:");
         lines.Skip(1).Take(5).Should().OnlyContain(line => line.StartsWith("  MyTests.T", StringComparison.Ordinal));
-        lines[6].Should().Be("… 7 more lines (dtk log test --filtered)");
+        lines[6].Should().Be("… 7 more lines (rerun without --max-lines)");
         lines[^1].Should().StartWith("✗ dotnet test: 12 failed");
+    }
+
+    [Fact]
+    public async Task Run_Filtered_SavedTargetWithASpace_StillFindsTheFilter()
+    {
+        // The header's command line cannot be split again where its target held a space; the entry's own slug
+        // still names the filter.
+        var entry = new TeeLogEntry(
+            "/tee/5_list-package.log",
+            new TeeLogHeader("dotnet list My App.slnx package --outdated", Cwd, 0, RunSource.Run, At(5)),
+            2048,
+            At(5),
+            "list-package");
+        var (command, console, writer) = Create(
+            new FakeStore(new Dictionary<string, string> { [entry.FilePath] = "x\n" }, entry),
+            TeeMode.Failures,
+            Keyed(DotnetSubcommands.ListPackage, new DotnetListPackageFilter()));
+
+        var exitCode = await command.RunAsync(new LogCommandSettings { Filtered = true }, CancellationToken.None);
+
+        exitCode.Should().Be(0);
+        console.Output.Should().NotContain("No filter for");
+        writer.ToString().Should().NotBeEmpty();
     }
 
     [Fact]
@@ -769,7 +792,7 @@ public sealed class LogCommandTests
         var exitCode = await command.RunAsync(new LogCommandSettings { Filtered = true }, CancellationToken.None);
 
         exitCode.Should().Be(1);
-        console.Output.Should().Contain("did not finish");
+        console.Output.Should().Contain("That run did not finish, or is still running");
     }
 
     [Fact]

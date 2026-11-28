@@ -6,6 +6,7 @@ using DotnetTokenKiller.Cli.Infrastructure;
 using DotnetTokenKiller.Domain;
 using DotnetTokenKiller.Domain.Configuration;
 using DotnetTokenKiller.Domain.Filters;
+using DotnetTokenKiller.Domain.Tee;
 using Microsoft.Extensions.DependencyInjection;
 using Spectre.Console;
 using Spectre.Console.Cli;
@@ -225,16 +226,22 @@ internal sealed class LogCommand(
         if (header.ExitCode is null)
         {
             console.MarkupLine(
-                "[red]That run did not finish[/] — no exit code was saved. "
+                "[red]That run did not finish, or is still running[/] — no exit code was saved. "
                 + "Use [bold]dtk log[/] for its output.");
             return Task.FromResult(1);
         }
 
+        // The filter comes from the slug the log was filed under, which dtk log <subcommand> matches entries by; the
+        // command line, which cannot be split again where a target held a space, gives only the arguments.
         IOutputFilter? filter = null;
-        var parsed = SavedCommandLine.TryParse(header.CommandLine, out var saved);
-        if (parsed)
+        var saved = default(SavedCommand);
+        if (FilteredSubcommandOf(view.Entry) is { } slug)
         {
-            filter = services.GetKeyedService<IOutputFilter>(saved.Slug);
+            filter = services.GetKeyedService<IOutputFilter>(slug);
+            var arguments = SavedCommandLine.TryParse(header.CommandLine, out var parsed) && parsed.Slug == slug
+                ? parsed.Arguments
+                : [];
+            saved = new SavedCommand(slug, arguments);
         }
 
         if (filter is null)
@@ -259,6 +266,16 @@ internal sealed class LogCommand(
             new OutputOptions(MaxLines: settings.MaxLines),
             new TestOptions(settings.Names, settings.ShowOutput),
             cancellationToken);
+    }
+
+    /// <summary>The filtered subcommand whose slug a log was filed under, the way its file name spells it.</summary>
+    /// <param name="entry">The selected log.</param>
+    /// <returns>The subcommand's canonical name, e.g. <c>list package</c>, or <see langword="null"/> for none.</returns>
+    private static string? FilteredSubcommandOf(TeeLogEntry entry)
+    {
+        var slug = TeeLogFileName.Sanitize(entry.Slug);
+        return DotnetSubcommands.Ordered.FirstOrDefault(name =>
+            string.Equals(TeeLogFileName.Sanitize(name), slug, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>

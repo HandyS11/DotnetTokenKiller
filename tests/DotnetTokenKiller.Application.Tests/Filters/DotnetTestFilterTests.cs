@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Reflection;
 using System.Text;
 using DotnetTokenKiller.Application.Filters;
+using DotnetTokenKiller.Application.Helpers;
 using DotnetTokenKiller.Application.Tests.Helpers;
 using DotnetTokenKiller.Domain.Files;
 using DotnetTokenKiller.Domain.Filters;
@@ -3469,6 +3470,69 @@ public class DotnetTestFilterTests
                                                   + "invalid-operation during test (ExceptionTests.cs:11)",
                                         StringComparison.Ordinal));
         string.Join('\n', lines).Should().NotContain("\r");
+    }
+
+    [Fact]
+    public void Apply_Condensed_IsTrueExactlyWhenTheCompactListingIsReturned()
+    {
+        var input = ThreeFailures();
+
+        var uncapped = _sut.Apply(input, 1, FilterContext.Unknown);
+        var fits = _sut.Apply(input, 1, Capped(10));
+        var compact = _sut.Apply(input, 1, Capped(4));
+
+        uncapped.Condensed.Should().BeFalse();
+        fits.Condensed.Should().BeFalse();
+        compact.Condensed.Should().BeTrue();
+        compact.Output.Should().StartWith("FAILURES (3), one line each:\n");
+    }
+
+    [Fact]
+    public void Apply_NamesOverAStrayFailureShapedBlock_UnderACap_IsTheUncappedResult()
+    {
+        // A passing run whose output holds a failure-shaped line renders no failure listing, so a cap has nothing
+        // to condense: the names it lists are cut by the pipeline's cap like any other output.
+        const string input = "  Passed MyTests.A [1 ms]\n  Passed MyTests.B [1 ms]\n  Passed MyTests.C [1 ms]\n"
+                             + "  Failed to connect [500 ms]\n"
+                             + "Passed!  - Failed: 0, Passed: 3, Skipped: 0, Total: 3, Duration: 10 ms - Tests.dll\n";
+        var names = new TestOptions(Names: true);
+
+        var uncapped = _sut.Apply(input, 0, new FilterContext { Test = names });
+        var capped = _sut.Apply(input, 0, new FilterContext { MaxLines = 3, Test = names });
+
+        uncapped.Output.Should().Contain("  A\n").And.NotContain("FAILURES");
+        OutputCap.BodyLineCount(uncapped.Output).Should().BeGreaterThan(3);
+        capped.Should().Be(uncapped);
+    }
+
+    [Fact]
+    public void Apply_Compact_MoreThanFifteenFailures_ListsEveryOne()
+    {
+        var input = string.Concat(Enumerable.Range(1, 16).Select(i => VsTestFailure($"MyTests.T{i}", $"boom {i}", i)))
+                    + SummaryLine(16);
+
+        var lines = _sut.Apply(input, 1, Capped(1)).Output.TrimEnd('\n').Split('\n');
+
+        lines.Should().HaveCount(18);
+        lines[0].Should().Be("FAILURES (16), one line each:");
+        lines.Skip(1).Take(16).Should().Equal(
+            Enumerable.Range(1, 16).Select(i => $"  MyTests.T{i} — boom {i} (Test.cs:{i})"));
+        string.Join('\n', lines).Should().NotContain("more failures");
+    }
+
+    [Fact]
+    public void Apply_ShowOutput_AdapterLineInsideStandardOutput_IsNotCapturedOutput()
+    {
+        const string adapter = "[xUnit.net 00:00:00.19]     MyTests.T2 [FAIL]\n";
+        const string head = "  Failed MyTests.T1 [5 ms]\n  Error Message:\n   boom\n  Stack Trace:\n"
+                            + "     at MyTests.T1() in /src/Tests.cs:line 7\n  Standard Output Messages:\n hello\n";
+        const string tail = " world\n\n"
+                            + "Failed!  - Failed: 1, Passed: 0, Skipped: 0, Total: 1, Duration: 10 ms - Tests.dll\n";
+
+        var output = _sut.Apply(head + adapter + tail, 1, ShowOutput).Output;
+
+        output.Should().Be(_sut.Apply(head + tail, 1, ShowOutput).Output)
+            .And.Contain("hello").And.Contain("world").And.NotContain("xUnit.net");
     }
 
     [Fact]

@@ -108,16 +108,19 @@ public sealed partial class DotnetTestFilter(string? rootPath = null) : IContext
         var result = FormatOutput(state, exitCode, context.ExitCodeGiven, buildReport, context.Test.FailOnEmpty,
             changes);
 
-        // A cap that would cut the failure listing gets the compact one instead: every failure on one line, and
-        // none of the options that add lines. The state is only read, so the same arguments render it again.
-        if (context.MaxLines > 0 && state.Failures.Count > 0
-                                 && OutputCap.BodyLineCount(result.Output) > context.MaxLines)
+        // A cap that would cut a rendered failure listing gets the compact one instead: every failure on one line,
+        // and none of the options that add lines. A run that rendered no listing (a pass over a stray
+        // failure-shaped block) keeps its output, for the pipeline's cap to cut like any other. The state is only
+        // read, so the same arguments render it again.
+        if (context.MaxLines > 0 && state.Failures.Count > 0 && state.FailureListingRendered
+            && OutputCap.BodyLineCount(result.Output) > context.MaxLines)
         {
             state.CompactFailures = true;
             state.ShowOutput = false;
             state.ListNames = false;
-            result = FormatOutput(state, exitCode, context.ExitCodeGiven, buildReport, context.Test.FailOnEmpty,
+            var compact = FormatOutput(state, exitCode, context.ExitCodeGiven, buildReport, context.Test.FailOnEmpty,
                 changes);
+            result = compact with { Condensed = true };
         }
 
         // Nothing recognised, and the output is not in English: the raw tail the pipeline would show, under a
@@ -1391,6 +1394,7 @@ public sealed partial class DotnetTestFilter(string? rootPath = null) : IContext
 
     private static void AppendFailureBlock(StringBuilder sb, ParseState state, int failedCount)
     {
+        state.FailureListingRendered = true;
         if (state.CompactFailures)
         {
             AppendCompactFailures(sb, state, failedCount);
@@ -1892,6 +1896,9 @@ public sealed partial class DotnetTestFilter(string? rootPath = null) : IContext
 
         /// <summary>Whether the failures are listed one per line, because the cap would cut the full listing.</summary>
         public bool CompactFailures { get; set; }
+
+        /// <summary>Whether a rendering of this run wrote a failure listing, which a cap may then condense.</summary>
+        public bool FailureListingRendered { get; set; }
 
         /// <summary>Whether <c>--names</c> asked for the passed tests by class.</summary>
         public bool ListNames { get; set; }

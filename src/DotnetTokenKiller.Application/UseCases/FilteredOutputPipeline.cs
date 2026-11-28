@@ -139,10 +139,10 @@ public sealed class FilteredOutputPipeline(
             outcome = RunOutcome.Filtered;
         }
 
-        // Capped before the --tee warning and the hint go in, so neither is ever counted or cut: body, cap footer,
-        // notes, --tee warning, log hint, status.
-        var footerTarget = CapFooterTarget(request, outcome, logHint);
-        filtered = OutputCap.Truncate(filtered, options.MaxLines, footerTarget);
+        // Capped before the --tee warning and the hint go in, so neither is ever counted or cut: body, cap footer
+        // (or a compact listing's pointer line), notes, --tee warning, log hint, status.
+        filtered = Cap(filtered, options.MaxLines, CapFooterTarget(request, outcome, logHint),
+            result.Condensed && outcome == RunOutcome.Filtered);
         foreach (var note in request.Notes)
         {
             filtered = InsertBeforeLastLine(filtered, note);
@@ -181,9 +181,32 @@ public sealed class FilteredOutputPipeline(
     }
 
     /// <summary>
-    /// What the cap's footer points to: <c>dtk log &lt;slug&gt; --filtered</c> when the cut text can be printed again
-    /// from the saved log, plain <c>dtk log</c> when only the raw output is useful (a fallback or faulted filter, or a
-    /// filter that needs more than its text), and a rerun when no log was kept.
+    /// Caps the output with <see cref="OutputCap"/>; a compact failure listing the cap left whole still has a fuller
+    /// form, so one line where the footer would be says where it is. A cut listing's footer already does, and
+    /// neither line counts against the cap.
+    /// </summary>
+    /// <param name="text">The output; its last line is the status line.</param>
+    /// <param name="maxLines">The cap; zero or less turns it off.</param>
+    /// <param name="footerTarget">What the footer or the pointer line names, from <see cref="CapFooterTarget"/>.</param>
+    /// <param name="condensed">Whether the filter returned its compact failure listing.</param>
+    /// <returns>The capped text, or the whole text with the pointer line before its status line.</returns>
+    private static string Cap(string text, int maxLines, string footerTarget, bool condensed)
+    {
+        // Only a cap makes a listing compact; without one there is no fuller form to point to.
+        if (!condensed || maxLines <= 0 || OutputCap.BodyLineCount(text) > maxLines)
+        {
+            return OutputCap.Truncate(text, maxLines, footerTarget);
+        }
+
+        return InsertBeforeLastLine(text, $"… one line per failure ({footerTarget})");
+    }
+
+    /// <summary>
+    /// What the cap's footer, or a compact listing's pointer line, points to: <c>dtk log &lt;slug&gt; --filtered</c>,
+    /// with the run's <c>--names</c> and <c>--show-output</c>, when the cut text can be printed again from the saved
+    /// log; plain <c>dtk log</c> when only the raw output is useful (a fallback or faulted filter, or a filter that
+    /// needs more than its text); and a rerun when no log was kept or the text already is a saved log's, whatever
+    /// log the re-read selected.
     /// </summary>
     /// <param name="request">The run; its slug names the log and <see cref="FilteredOutputRequest.FromSavedLog"/> says the text came from one.</param>
     /// <param name="outcome">How the output was produced.</param>
@@ -191,14 +214,23 @@ public sealed class FilteredOutputPipeline(
     /// <returns>The text between the footer's parentheses.</returns>
     private static string CapFooterTarget(FilteredOutputRequest request, RunOutcome outcome, string? logHint)
     {
-        if (logHint is null && !request.FromSavedLog)
+        if (logHint is null || request.FromSavedLog)
         {
             return "rerun without --max-lines";
         }
 
-        return outcome == RunOutcome.Filtered && !DotnetSubcommands.NotRefilterableFromLog.Contains(request.CommandSlug)
-            ? $"dtk log {request.CommandSlug} --filtered"
-            : "dtk log";
+        if (outcome != RunOutcome.Filtered || DotnetSubcommands.NotRefilterableFromLog.Contains(request.CommandSlug))
+        {
+            return "dtk log";
+        }
+
+        // The options that add lines to a test run's output; a re-read without them would not print those lines.
+        var test = request.Context.Test;
+        var names = test.Names ? " --names" : string.Empty;
+        var showOutput = test.ShowOutput ? " --show-output" : string.Empty;
+        return request.CommandSlug == DotnetSubcommands.Test
+            ? $"dtk log {request.CommandSlug} --filtered{names}{showOutput}"
+            : $"dtk log {request.CommandSlug} --filtered";
     }
 
     /// <summary>

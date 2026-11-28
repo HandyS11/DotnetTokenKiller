@@ -160,7 +160,7 @@ internal static class IntegrationInstructions
         "90fe9cc216b6d130483a2e6cb1cdd0c2f56e3e903aa9e4db8a7d90fb2ac50c2f", // 0.9.0
         "7c369fc9f3989aea48fce6aa9e723267b637808f0844628c3c93089f134a0c7c", // 0.10.0
         "babe8c7a7239929c71117d6e714cb13bdfb2dc5ea1c0a6e1d7f416e1532953d8", // 0.11.0–0.12.0
-        "3d14077e678f27920defe9c78972f564dbdda24d430d299b72fe9ff54bb7ad0f" // 0.13.0–0.14.0
+        "3d14077e678f27920defe9c78972f564dbdda24d430d299b72fe9ff54bb7ad0f" // 0.13.0, and any later release that still has this wording
     ];
 
     /// <summary>
@@ -179,7 +179,7 @@ internal static class IntegrationInstructions
         "259680360aae93a3a7aecfd6b079e523175ab967886cf995d6f4446c4ae9be0d", // 0.9.0
         "9a4f734ee4318b9b203a5d87532a4fc6c25ce465a8b62fe842f428f3baca54b8", // 0.10.0
         "2b666a47044daff019ab67108ae63ee19e8f22085f0af8144a94fbd1b6ba6180", // 0.11.0–0.12.0
-        "b6a43be3f614927ee2782e216f9a7d3286f6d4a73fc50e4800875d3272e90b4f" // 0.13.0–0.14.0
+        "b6a43be3f614927ee2782e216f9a7d3286f6d4a73fc50e4800875d3272e90b4f" // 0.13.0, and any later release that still has this wording
     ];
 
     /// <summary>Joins names into an Oxford-comma prose list, e.g. <c>build, test, and format</c>.</summary>

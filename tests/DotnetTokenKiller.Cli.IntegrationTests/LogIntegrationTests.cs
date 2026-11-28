@@ -198,6 +198,28 @@ public sealed class LogIntegrationTests
     }
 
     [Fact]
+    public async Task LogFiltered_CompactListingUnderShowOutput_PointsAtTheCommandThatShowsTheOutputAsync()
+    {
+        var output = string.Join('\n', Enumerable.Range(1, 6).Select(i => $" captured line {i} of the test's output"));
+        var body = string.Concat(Enumerable.Range(1, 2).Select(i =>
+            $"  Failed MyTests.T{i} [1 ms]\n  Error Message:\n   boom {i}\n  Stack Trace:\n"
+            + $"     at MyTests.T{i}() in /src/Tests.cs:line {i}\n  Standard Output Messages:\n{output}\n\n"))
+            + "Failed!  - Failed:     2, Passed:     0, Skipped:     0, Total:     2, Duration: 50 ms - Tests.dll (net10.0)\n";
+        var dir = IntegrationTestHelper.NewIsolatedDir();
+
+        var (cappedRun, _) = await IntegrationTestHelper.RunDtkWithStdinInDirAsync(
+            dir, body, "pipe", "test", "--exit-code", "1", "--show-output", "--max-lines", "8");
+        var (refiltered, refilteredExit) = await IntegrationTestHelper.RunDtkInDirAsync(
+            dir, "log", "test", "--filtered", "--show-output");
+
+        cappedRun.Should().StartWith("FAILURES (2), one line each:\n")
+            .And.Contain("\n… one line per failure (dtk log test --filtered --show-output)\n")
+            .And.NotContain("captured line");
+        refilteredExit.Should().Be(0);
+        refiltered.Should().Contain("output:").And.Contain("captured line 1 of the test's output");
+    }
+
+    [Fact]
     public async Task LogFiltered_WritesNoNewLogAsync()
     {
         var dir = IntegrationTestHelper.NewIsolatedDir();

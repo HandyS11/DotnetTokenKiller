@@ -21,10 +21,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A failing `dotnet test` run that `--max-lines` would cut lists its failures first, one line each (`FAILURES (12), one
   line each:`), so a cap keeps as many different failures as fit instead of the first few in full.
 - The cap footer reads `… 7 more lines (dtk log test --filtered)` (`dtk log` still for `stryker` and `jb cleanupcode`,
-  and `rerun without --max-lines` when no log was kept). The hidden-warnings hint reads `N warnings in unchanged files
+  and `rerun without --max-lines` when no log was kept). It always names a command that prints what was left out: a
+  test run's footer carries its `--names` and `--show-output`, a `dtk log … --filtered --max-lines` re-read's says
+  `rerun without --max-lines`, and a one-line-per-failure listing that the cap did not cut ends with `… one line per
+  failure (dtk log test --filtered)`. The hidden-warnings hint reads `N warnings in unchanged files
   not shown (dtk log build --filtered)`, and the second agent rule and the skill name `--filtered` instead of a
-  `dtk log … --full | dtk pipe …` pipe. The rule's new wording is recognised as dtk's own by `dtk init <provider>
-  --uninstall` for the Cursor, Devin and Aider files 0.13.0 and 0.14.0 wrote.
+  `dtk log … --full | dtk pipe …` pipe. `dtk init <provider> --uninstall` still recognises the old wording as dtk's
+  own in the Cursor, Devin and Aider files that 0.13.0, and any later release that still had it, wrote.
 - The agent hooks turn `dotnet test | tail -20` and `| head -5` (also `-n N`, `--lines N`) into
   `dtk dotnet test --max-lines 20`, dropping the pipe. The command now exits with dotnet's code, so
   `dotnet build | tail -5 && git add .` stops on a failure, which it did not before (`tail`'s exit code hid it). `tail`
