@@ -190,7 +190,7 @@ See the [usage guide](docs/articles/usage.md) for each option.
 dotnet build > build.log 2>&1; dtk pipe build --exit-code $? < build.log
 
 # Convenient form. Bash cannot give a pipeline's right-hand side its predecessor's
-# status, so without --exit-code the verdict is assumed to be success.
+# status, so without --exit-code a clean log reads as success.
 dotnet build 2>&1 | dtk pipe build
 
 dotnet list package --outdated 2>&1 | dtk pipe list package
@@ -199,6 +199,8 @@ dotnet list package --outdated 2>&1 | dtk pipe list package
 `dtk pipe` exits with whatever `--exit-code` it was given, so a CI step wrapping a failed build
 still fails. Piped runs are tracked separately from runs dtk executed itself — see the `Source`
 column in `dtk gain --coverage`.
+
+Without `--exit-code`, `dtk pipe test` never prints `✓` over a log whose summary declares failed tests or that shows a project that did not compile; it lists them and ends with `⚠ dotnet test: 12 failed, 9 passed (…)`. `dtk pipe` still exits 0 then; `--exit-code $?` gives `✗` and a failing status. A summary that declares failed tests overrules `--exit-code 0` too.
 
 ### `dtk log` — get a previous run's full output back
 

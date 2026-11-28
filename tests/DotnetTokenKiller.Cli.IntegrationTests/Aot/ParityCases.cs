@@ -33,6 +33,8 @@ internal static class ParityCases
         [
             new ParityStep(["pipe", "test", "--exit-code", "1"], "dotnet_test_failures.txt"),
             new ParityStep(["pipe", "test"], "dotnet_test_all_pass.txt"),
+            new ParityStep(["pipe", "test"], "dotnet_test_failures.txt"),
+            new ParityStep(["pipe", "test"], "dotnet_test_compile_errors_mixed_passing.txt"),
         ]),
         ["pipe-restore"] = new ParityCase([new ParityStep(["pipe", "restore"], "dotnet_restore_raw.txt")]),
         ["pipe-clean"] = new ParityCase([new ParityStep(["pipe", "clean"], "dotnet_clean_raw.txt")]),

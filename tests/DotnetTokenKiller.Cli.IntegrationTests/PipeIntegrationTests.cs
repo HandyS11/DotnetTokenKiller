@@ -1,5 +1,6 @@
 using DotnetTokenKiller.Cli.IntegrationTests.Helpers;
 using DotnetTokenKiller.Domain;
+using DotnetTokenKiller.Domain.Execution;
 using FluentAssertions;
 using Microsoft.Data.Sqlite;
 using Xunit;
@@ -214,6 +215,80 @@ public class PipeIntegrationTests
             "\u2717 dotnet test failed (exit 1): output is localized (fr) \u2014 run it through dtk dotnet test, " +
             "or set DOTNET_CLI_UI_LANGUAGE=en");
     }
+
+    [Fact(Timeout = IntegrationTestHelper.DefaultTimeoutMs)]
+    public async Task PipeTest_FailedRunWithoutExitCode_ListsTheFailuresUnderAWarningAsync()
+    {
+        var log = await ReadFixtureAsync("dotnet_test_failures.txt");
+
+        var (output, exitCode, _) = await IntegrationTestHelper.RunDtkWithStdinAsync(log, "pipe", "test");
+
+        exitCode.Should().Be(0);
+        output.Should().Contain("FAILURES (2):").And.NotContain("✓");
+        LastLine(output).Should().Be("⚠ dotnet test: 2 failed, 41 passed (1 project, 0.23s)");
+    }
+
+    [Fact(Timeout = IntegrationTestHelper.DefaultTimeoutMs)]
+    public async Task PipeTest_BuildFailedWithoutExitCode_WarnsThatAProjectDidNotBuildAsync()
+    {
+        var log = await ReadFixtureAsync("dotnet_test_compile_errors_mixed_passing.txt");
+
+        var (output, exitCode, _) = await IntegrationTestHelper.RunDtkWithStdinAsync(log, "pipe", "test");
+
+        exitCode.Should().Be(0);
+        LastLine(output).Should().StartWith(
+            "⚠ dotnet test: 0 failed, 3 passed · 1 project did not build (34 errors)");
+    }
+
+    [Fact(Timeout = IntegrationTestHelper.DefaultTimeoutMs)]
+    public async Task PipeTest_ExplicitZeroOverAFailedSummary_WarnsAndExitsZeroAsync()
+    {
+        var log = await ReadFixtureAsync("dotnet_test_failures.txt");
+
+        var (output, exitCode, _) =
+            await IntegrationTestHelper.RunDtkWithStdinAsync(log, "pipe", "test", "--exit-code", "0");
+
+        exitCode.Should().Be(0);
+        LastLine(output).Should().Be("⚠ dotnet test: 2 failed, 41 passed (1 project, 0.23s)");
+    }
+
+    [Fact(Timeout = IntegrationTestHelper.DefaultTimeoutMs)]
+    public async Task PipeTest_ExplicitZero_CompileErrorLinesAlone_StayPassedAsync()
+    {
+        var log = await ReadFixtureAsync("dotnet_test_compile_errors_mixed_passing.txt");
+
+        var (output, _, _) =
+            await IntegrationTestHelper.RunDtkWithStdinAsync(log, "pipe", "test", "--exit-code", "0");
+
+        LastLine(output).Should().StartWith("✓ dotnet test: 3 passed");
+    }
+
+    [Fact(Timeout = IntegrationTestHelper.DefaultTimeoutMs)]
+    public async Task PipeTest_FailOnEmpty_WithoutExitCode_StillExitsEightAsync()
+    {
+        var log = await ReadFixtureAsync("dotnet_test_zero.txt");
+
+        var (output, exitCode, _) =
+            await IntegrationTestHelper.RunDtkWithStdinAsync(log, "pipe", "test", "--fail-on-empty");
+
+        exitCode.Should().Be(8);
+        LastLine(output).Should().StartWith("✗");
+    }
+
+    [Fact(Timeout = IntegrationTestHelper.DefaultTimeoutMs)]
+    public async Task Pipe_NonNumericExitCode_IsUsageErrorAsync()
+    {
+        var (output, exitCode, _) = await IntegrationTestHelper.RunDtkWithStdinAsync(
+            "Build succeeded.", "pipe", "test", "--exit-code", "abc");
+
+        exitCode.Should().Be(ExitCodes.UsageError);
+        output.Should().Contain("--exit-code needs a number");
+    }
+
+    private static Task<string> ReadFixtureAsync(string name) =>
+        File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", name));
+
+    private static string LastLine(string output) => output.ReplaceLineEndings("\n").TrimEnd().Split('\n')[^1];
 
     /// <summary>The tracked <c>success</c> column of every run recorded in <paramref name="dbPath"/>, in order.</summary>
     /// <param name="dbPath">The isolated tracking-database path a run returned.</param>

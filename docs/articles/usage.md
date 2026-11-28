@@ -323,7 +323,7 @@ missed:
 dotnet build > build.log 2>&1; dtk pipe build --exit-code $? < build.log
 
 # Convenient form. Bash cannot give a pipeline's right-hand side its predecessor's
-# status, so without --exit-code the verdict is assumed to be success.
+# status, so without --exit-code a clean log reads as success.
 dotnet build 2>&1 | dtk pipe build
 
 dotnet list package --outdated 2>&1 | dtk pipe list package
@@ -334,6 +334,8 @@ Wrapped runs force English output, but piped text cannot. When `dtk pipe test` r
 `dtk pipe` takes the same `-q`, `-v` and `--show-log` options as `dtk dotnet` and exits with whatever
 `--exit-code` it was given, so a CI step wrapping a failed build still fails. `dtk pipe test` also accepts the [test options](#test-options), and `--tee` and `--max-lines` work as they do on a wrapped run; `dtk pipe build --names` is a usage error. Piped text cannot be changed, so `--names` and `--show-output` use whatever it contains. Piped runs are tracked separately from runs dtk executed itself under a `Source`
 column in `dtk gain --coverage`.
+
+Without `--exit-code`, `dtk pipe test` never prints `✓` over a log whose summary declares failed tests or that shows a project that did not compile; it lists them and ends with `⚠ dotnet test: 12 failed, 9 passed (…)`. `dtk pipe` still exits 0 then; `--exit-code $?` gives `✗` and a failing status. A summary that declares failed tests overrules `--exit-code 0` too.
 
 ### `dtk init`
 

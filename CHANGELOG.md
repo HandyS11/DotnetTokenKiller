@@ -36,6 +36,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- `dtk pipe test` without `--exit-code` printed `✓ dotnet test: 9 passed` for a log whose summary said `Failed: 12`,
+  and for one in which a project did not compile, because an absent exit code was read as a known 0. It now lists the
+  failures or the build errors and ends with `⚠ dotnet test: 12 failed, 9 passed (…)`. A summary that declares failed
+  tests also overrules an explicit `--exit-code 0` (and a wrapped run that exits 0, as under Microsoft.Testing.Platform's
+  `--ignore-exit-code`). `dtk pipe` still exits with the code it was given, 0 when absent. A non-numeric `--exit-code`
+  is now `dtk: --exit-code needs a number`.
 - Under Claude Code with rtk's hook registered beside dtk's, a command both would rewrite (`git status && dotnet build`
   even with rtk's `dotnet` exclusion) ran with only one rewrite, because Claude Code runs the hooks in parallel and applies
   one `updatedInput`. `dtk hook claude` now refuses such a command with the merged command in the reason, and the agent
