@@ -200,7 +200,14 @@ dotnet list package --outdated 2>&1 | dtk pipe list package
 still fails. Piped runs are tracked separately from runs dtk executed itself — see the `Source`
 column in `dtk gain --coverage`.
 
-Without `--exit-code`, `dtk pipe test` never prints `✓` over a log whose summary declares failed tests or that shows a project that did not compile; it lists them and ends with `⚠ dotnet test: 12 failed, 9 passed (…)`. `dtk pipe` still exits 0 then; `--exit-code $?` gives `✗` and a failing status. A summary that declares failed tests overrules `--exit-code 0` too.
+Without `--exit-code`, `dtk pipe test` does not print `✓` over a log whose summary declares
+failed tests, or that shows failed tests or MSBuild's compile errors with their `[project]`
+suffix; it lists them and ends with `⚠ dotnet test: 12 failed, 9 passed (…)`. A log whose own
+verdict is not a pass (`Test run summary: Failed!`, `Test Run Failed.`, an aborted run) and that
+lists no failed test is shown as its tail under `⚠`. A terminal-logger log prints its errors
+without that suffix, and they are not recognised. `dtk pipe` still exits 0 then; `--exit-code $?`
+is what gives an exact verdict, `✗` and a failing status. A summary that declares failed tests
+overrules `--exit-code 0` too.
 
 ### `dtk log` — get a previous run's full output back
 
