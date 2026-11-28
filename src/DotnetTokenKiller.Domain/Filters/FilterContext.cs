@@ -31,6 +31,12 @@ public sealed record FilterContext
     /// </summary>
     public bool ExitCodeGiven { get; init; } = true;
 
+    /// <summary>
+    /// The most lines the run's output may show before its status line (<c>--max-lines</c>); zero means no cap. The
+    /// pipeline sets it from the run's options, so a filter can tell that its output will be cut.
+    /// </summary>
+    public int MaxLines { get; init; }
+
     /// <summary>The files the run changed, when computed.</summary>
     public FileChangeSet? Changes { get; init; }
 

@@ -78,6 +78,22 @@ public class FilteredOutputPipelineTests
     }
 
     [Fact]
+    public async Task ProcessAsync_PassesTheCapToAContextualFilter()
+    {
+        var capped = new FakeContextualFilter(new FilterResult("ok"));
+        var uncapped = new FakeContextualFilter(new FilterResult("ok"));
+
+        await _sut.ProcessAsync(
+            ContextualRequest(capped, TestOptions.None) with { Options = new OutputOptions(MaxLines: 6) },
+            NullTeeSession.Instance);
+        await _sut.ProcessAsync(ContextualRequest(uncapped, TestOptions.None), NullTeeSession.Instance);
+
+        capped.ReceivedContext!.MaxLines.Should().Be(6);
+        capped.ReceivedContext.Arguments.Should().Equal("--filter", "X");
+        uncapped.ReceivedContext!.MaxLines.Should().Be(0);
+    }
+
+    [Fact]
     public async Task ProcessAsync_ReturnsNoTestsMatchedExitCode_WhenFailOnEmptyAndVerdictEmpty()
     {
         var filter = new FakeContextualFilter(new FilterResult("no tests", NoTestsMatched: true));

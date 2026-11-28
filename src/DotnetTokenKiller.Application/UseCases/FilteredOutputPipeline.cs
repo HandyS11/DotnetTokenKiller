@@ -99,7 +99,7 @@ public sealed class FilteredOutputPipeline(
         var stripped = AnsiStrip.Strip(request.RawOutput);
 
         var (result, filterFaulted) =
-            await ApplyFilterSafelyAsync(request, stripped, options.VerbosityLevel).ConfigureAwait(false);
+            await ApplyFilterSafelyAsync(request, stripped, options).ConfigureAwait(false);
         var filtered = result.Output;
         var fallback = filterFaulted || string.IsNullOrWhiteSpace(filtered);
 
@@ -197,7 +197,7 @@ public sealed class FilteredOutputPipeline(
     /// <summary>Applies the filter, falling back to raw output if the filter throws (never breaks the workflow).</summary>
     /// <param name="request">The request whose filter, exit code and context are used.</param>
     /// <param name="stripped">The ANSI-stripped command output.</param>
-    /// <param name="verbosityLevel">Verbosity level controlling diagnostic output.</param>
+    /// <param name="options">The normalized output options: verbosity for diagnostics, and the line cap the filter is told.</param>
     /// <returns>
     /// The filtered output and whether the filter threw. A faulted filter yields the stripped
     /// output unchanged.
@@ -205,12 +205,13 @@ public sealed class FilteredOutputPipeline(
     private async Task<(FilterResult Result, bool Faulted)> ApplyFilterSafelyAsync(
         FilteredOutputRequest request,
         string stripped,
-        int verbosityLevel)
+        OutputOptions options)
     {
+        var verbosityLevel = options.VerbosityLevel;
         try
         {
             var result = request.Filter is IContextualOutputFilter contextual
-                ? contextual.Apply(stripped, request.ExitCode, request.Context)
+                ? contextual.Apply(stripped, request.ExitCode, request.Context with { MaxLines = options.MaxLines })
                 : new FilterResult(request.Filter.Apply(stripped, request.ExitCode));
             return (result, false);
         }

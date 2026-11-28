@@ -53,4 +53,28 @@ public class OutputCapTests
 
         result.Should().Be("a\n… 2 more lines (x)\nstatus\n");
     }
+
+    [Theory]
+    [InlineData("a\nb\n✓ status\n", 2)]
+    [InlineData("✓ status\n", 0)]
+    [InlineData("a\n✓ status", 1)]
+    [InlineData("a\r\nb\r\n✓ status\r\n", 2)]
+    [InlineData("", 0)]
+    public void BodyLineCount_CountsEveryLineButTheLast(string text, int expected) =>
+        OutputCap.BodyLineCount(text).Should().Be(expected);
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(9)]
+    [InlineData(10)]
+    [InlineData(11)]
+    public void Truncate_CutsExactlyWhenBodyLineCountExceedsTheCap(int maxLines)
+    {
+        var text = Body(10);
+
+        var unchanged = OutputCap.Truncate(text, maxLines, "x") == text;
+
+        unchanged.Should().Be(maxLines == 0 || OutputCap.BodyLineCount(text) <= maxLines);
+    }
 }
