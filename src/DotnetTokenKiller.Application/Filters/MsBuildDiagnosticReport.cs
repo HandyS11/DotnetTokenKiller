@@ -797,7 +797,7 @@ internal sealed partial class MsBuildDiagnosticReport
     /// <summary>
     /// Counts the warnings outside the changed files on one line, with their most frequent codes and the command
     /// that lists them all, laid out as without changes:
-    /// <c>164 warnings in unchanged files not shown (dtk log build --full | dtk pipe build): CA1822 (50x), …</c>.
+    /// <c>164 warnings in unchanged files not shown (dtk log build --filtered): CA1822 (50x), …</c>.
     /// </summary>
     /// <param name="sb">The rendered report.</param>
     /// <param name="warnings">The warnings outside the changed files.</param>
@@ -819,7 +819,7 @@ internal sealed partial class MsBuildDiagnosticReport
         var more = codes.Count > 5 ? ", …" : string.Empty;
         var verb = command.StartsWith("dotnet ", StringComparison.Ordinal) ? command["dotnet ".Length..] : command;
         sb.AppendLine(CultureInfo.InvariantCulture,
-            $"{CountLabel(warnings.Count, WarningLevel)} in unchanged files not shown (dtk log {verb} --full | dtk pipe {verb}): {string.Join(", ", named)}{more}");
+            $"{CountLabel(warnings.Count, WarningLevel)} in unchanged files not shown (dtk log {verb} --filtered): {string.Join(", ", named)}{more}");
     }
 
     /// <summary>Renders a diagnostic count with its noun, singular for one: "1 warning", "6 warnings".</summary>

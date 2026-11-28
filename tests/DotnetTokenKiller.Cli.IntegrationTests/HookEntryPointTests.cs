@@ -34,7 +34,7 @@ public sealed class HookEntryPointTests
             var (exitCode, stdout, stderr) = Run(["claude"], payload);
 
             exitCode.Should().Be(0);
-            stdout.Should().Contain("\"additionalContext\":").And.Contain("instead of running it again").And.EndWith("\n");
+            stdout.Should().Contain("\"additionalContext\":").And.Contain("not a re-run").And.EndWith("\n");
             stderr.Should().BeEmpty();
         }
         finally
@@ -64,7 +64,7 @@ public sealed class HookEntryPointTests
                 () => new MemoryStream(Encoding.UTF8.GetBytes(payload)), () => output, TextWriter.Null, project);
 
             exitCode.Should().Be(0);
-            Encoding.UTF8.GetString(output.ToArray()).Should().Contain("instead of running it again");
+            Encoding.UTF8.GetString(output.ToArray()).Should().Contain("not a re-run");
         }
         finally
         {

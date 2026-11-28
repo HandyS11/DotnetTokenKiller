@@ -53,7 +53,7 @@ internal static class IntegrationInstructions
     internal const string AgentRuleBullets =
         """
         - Run them plainly: dtk's output is already short and its last line is the verdict. Don't pipe it into `tail` or `grep`; `--max-lines N` caps it.
-        - To see more of a run, or what a cap cut, use `dtk log build` / `dtk log test` (`--full` for all) instead of running it again.
+        - To see what a cap cut, use `dtk log build --filtered` / `dtk log test --filtered`, not a re-run; `dtk log` is the raw output.
         - `dtk dotnet test --names` lists the tests that passed; `DTK_RAW=1` gives dotnet's own output.
         """;
 
@@ -142,7 +142,7 @@ internal static class IntegrationInstructions
     /// Each hash is the lowercase hex SHA-256 of the file's UTF-8 bytes with <c>\n</c> line endings, as
     /// <see cref="UninstallHelpers.RemoveOwnedFileAsync"/> computes it. They were taken from the files each released
     /// package from NuGet writes (<c>dtk integrate cursor</c>, <c>dtk init cursor</c>); the body changed in 0.4.0, 0.7.0,
-    /// 0.9.0, 0.10.0 and 0.11.0, and 0.1.0 and 0.2.0 had no Cursor integration.
+    /// 0.9.0, 0.10.0, 0.11.0 and 0.13.0, and 0.1.0 and 0.2.0 had no Cursor integration.
     /// </para>
     /// <para>
     /// <b>Any change to the text a Cursor rule renders</b> — <see cref="Intro"/>, <see cref="UsageBody"/>,
@@ -159,7 +159,8 @@ internal static class IntegrationInstructions
         "735f10527ecc916333caa23a70a156ecb577b85587fc403d38ad0a18b91ecb69", // 0.7.0–0.8.0
         "90fe9cc216b6d130483a2e6cb1cdd0c2f56e3e903aa9e4db8a7d90fb2ac50c2f", // 0.9.0
         "7c369fc9f3989aea48fce6aa9e723267b637808f0844628c3c93089f134a0c7c", // 0.10.0
-        "babe8c7a7239929c71117d6e714cb13bdfb2dc5ea1c0a6e1d7f416e1532953d8" // 0.11.0–0.12.0
+        "babe8c7a7239929c71117d6e714cb13bdfb2dc5ea1c0a6e1d7f416e1532953d8", // 0.11.0–0.12.0
+        "3d14077e678f27920defe9c78972f564dbdda24d430d299b72fe9ff54bb7ad0f" // 0.13.0–0.14.0
     ];
 
     /// <summary>
@@ -177,7 +178,8 @@ internal static class IntegrationInstructions
         "f4324d4ef087a70168f045c27cbba4885da3d9e06c8ea9d9f723210cd7e757b9", // 0.7.0–0.8.0
         "259680360aae93a3a7aecfd6b079e523175ab967886cf995d6f4446c4ae9be0d", // 0.9.0
         "9a4f734ee4318b9b203a5d87532a4fc6c25ce465a8b62fe842f428f3baca54b8", // 0.10.0
-        "2b666a47044daff019ab67108ae63ee19e8f22085f0af8144a94fbd1b6ba6180" // 0.11.0–0.12.0
+        "2b666a47044daff019ab67108ae63ee19e8f22085f0af8144a94fbd1b6ba6180", // 0.11.0–0.12.0
+        "b6a43be3f614927ee2782e216f9a7d3286f6d4a73fc50e4800875d3272e90b4f" // 0.13.0–0.14.0
     ];
 
     /// <summary>Joins names into an Oxford-comma prose list, e.g. <c>build, test, and format</c>.</summary>

@@ -227,7 +227,7 @@ public class DotnetBuildIntegrationTests
         if (output.Contains(", none in changed files", StringComparison.Ordinal))
         {
             output.Should().MatchRegex(
-                @"\d+ warnings in unchanged files not shown \(dtk log build --full \| dtk pipe build\): ");
+                @"\d+ warnings in unchanged files not shown \(dtk log build --filtered\): ");
         }
         else if (!output.Contains(" in changed files", StringComparison.Ordinal))
         {

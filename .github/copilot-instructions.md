@@ -20,7 +20,7 @@ dtk dotnet jb cleanupcode <solution>
 ```
 
 - Run them plainly: dtk's output is already short and its last line is the verdict. Don't pipe it into `tail` or `grep`; `--max-lines N` caps it.
-- To see more of a run, or what a cap cut, use `dtk log build` / `dtk log test` (`--full` for all) instead of running it again.
+- To see what a cap cut, use `dtk log build --filtered` / `dtk log test --filtered`, not a re-run; `dtk log` is the raw output.
 - `dtk dotnet test --names` lists the tests that passed; `DTK_RAW=1` gives dotnet's own output.
 - Arguments and flags are forwarded unchanged; `dtk test`, `dtk build` etc. work without `dotnet`.
 - Exit codes are preserved.

@@ -41,7 +41,7 @@ public sealed class SharedInstructionArtifactsTests : IDisposable
 
     /// <summary>What an agent needs from the shared instructions beyond the commands themselves.</summary>
     public static TheoryData<string> TaughtPoints() => new(
-        "`dtk log build`",
+        "`dtk log build --filtered`",
         "`dtk pipe <subcommand>`",
         "`-q`",
         "`--tee <file>`",
@@ -52,7 +52,7 @@ public sealed class SharedInstructionArtifactsTests : IDisposable
         "`rtk proxy dotnet …`",
         "`dtk test`, `dtk build`",
         "Don't pipe it into `tail` or `grep`",
-        "instead of running it again");
+        "not a re-run");
 
     /// <summary>What the skill, the reference for dtk's options beyond plain use, keeps.</summary>
     public static TheoryData<string> ReferencePoints() => new(
@@ -95,7 +95,7 @@ public sealed class SharedInstructionArtifactsTests : IDisposable
     {
         SharedInstructionArtifacts.SkillMarkdown.Should()
             .Contain("in unchanged files not shown")
-            .And.Contain("dtk log build --full | dtk pipe build")
+            .And.Contain("dtk log build --filtered")
             .And.Contain("`origin/HEAD`")
             .And.Contain("`.editorconfig`");
     }

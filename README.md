@@ -221,6 +221,7 @@ dtk log --index 3        # the 3rd newest
 dtk log --lines 300      # a wider window
 dtk log --full           # everything
 dtk log --all            # include other projects
+dtk log test --filtered  # the newest test run, filtered again
 ```
 
 Logs are written by the tee feature, which defaults to `tee.mode = Failures`: the latest run of each kind

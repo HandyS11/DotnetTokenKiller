@@ -234,7 +234,7 @@ public class MsBuildDiagnosticReportTests
             src/A.cs (2 warnings)
               (1,1) CS0168: The variable 'e' is declared but never used
               (9,5) CA1822: Member 'M' does not access instance data
-            2 warnings in unchanged files not shown (dtk log build --full | dtk pipe build): CA1822 (1x), CS0219 (1x)
+            2 warnings in unchanged files not shown (dtk log build --filtered): CA1822 (1x), CS0219 (1x)
             ✓ dotnet build: 0 errors, 4 warnings, 2 in changed files (2 projects)
 
             """);
@@ -246,7 +246,7 @@ public class MsBuildDiagnosticReportTests
         MsBuildDiagnosticReport.Parse(FourWarnings, Root).Render("dotnet build", 0, [], Changes("README.md"))
             .Should().Be(
                 """
-                4 warnings in unchanged files not shown (dtk log build --full | dtk pipe build): CA1822 (2x), CS0168 (1x), CS0219 (1x)
+                4 warnings in unchanged files not shown (dtk log build --filtered): CA1822 (2x), CS0168 (1x), CS0219 (1x)
                 ✓ dotnet build: 0 errors, 4 warnings, none in changed files (2 projects)
 
                 """);
@@ -268,7 +268,7 @@ public class MsBuildDiagnosticReportTests
     public void Render_WithChanges_NamesTheLogOfItsOwnVerb()
     {
         MsBuildDiagnosticReport.Parse(FourWarnings, Root).Render("dotnet publish", 0, [], Changes())
-            .Should().StartWith("4 warnings in unchanged files not shown (dtk log publish --full | dtk pipe publish): ");
+            .Should().StartWith("4 warnings in unchanged files not shown (dtk log publish --filtered): ");
     }
 
     [Fact]
@@ -418,7 +418,7 @@ public class MsBuildDiagnosticReportTests
         Parse("dotnet_build_project_level_warning.txt").Render("dotnet build", 0, [], Changes("app/A.cs")).Should().Be(
             """
             app/A.cs(6,13) CS0219: The variable 'unused' is assigned but its value is never used
-            2 warnings in unchanged files not shown (dtk log build --full | dtk pipe build): CS0219 (1x), NU1903 (1x)
+            2 warnings in unchanged files not shown (dtk log build --filtered): CS0219 (1x), NU1903 (1x)
             ✓ dotnet build: 0 errors, 4 warnings (3 distinct), 1 in changed files (1 project, 0.83s)
 
             """);
@@ -436,7 +436,7 @@ public class MsBuildDiagnosticReportTests
                               """;
 
         MsBuildDiagnosticReport.Parse(output, Root).Render("dotnet build", 0, [], Changes("src/A.cs")).Should()
-            .StartWith("2 warnings in unchanged files not shown (dtk log build --full | dtk pipe build): NU1903 (2x)\n");
+            .StartWith("2 warnings in unchanged files not shown (dtk log build --filtered): NU1903 (2x)\n");
     }
 
     [Fact]
@@ -451,7 +451,7 @@ public class MsBuildDiagnosticReportTests
               (1,1) CS0168: The variable 'e' is declared but never used
               (9,5) CA1822: Member 'M' does not access instance data
             (no file) CS8032: An instance of analyzer Foo cannot be created.
-            2 warnings in unchanged files not shown (dtk log build --full | dtk pipe build): CA1822 (1x), CS0219 (1x)
+            2 warnings in unchanged files not shown (dtk log build --filtered): CA1822 (1x), CS0219 (1x)
             ✓ dotnet build: 0 errors, 5 warnings, 2 in changed files (2 projects)
 
             """);

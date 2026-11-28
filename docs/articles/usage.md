@@ -40,7 +40,7 @@ those are the ones the change may have caused, and counts the others on one line
 
 ```text
 src/App/OrderService.cs(42,13) CS0219: The variable 'total' is assigned but its value is never used
-164 warnings in unchanged files not shown (dtk log build --full | dtk pipe build): CA1822 (50x), CS8618 (30x), IDE0005 (12x), …
+164 warnings in unchanged files not shown (dtk log build --filtered): CA1822 (50x), CS8618 (30x), IDE0005 (12x), …
 ✓ dotnet build: 0 errors, 336 warnings (165 distinct), 1 in changed files (14 projects, 45.20s)
 ```
 
@@ -56,8 +56,8 @@ warning in any file: a project file, a `.props` or `.targets` file (`Directory.B
 `Directory.Packages.props`), `.editorconfig`, a `.globalconfig` or `.ruleset`, `global.json`, `nuget.config` or
 `Directory.Build.rsp`. So it is with no changed file at all (a fresh clone, a CI checkout), without an `origin/HEAD`
 (a clone has one; a remote added with `git remote add` has none until `git remote set-head origin --auto`), outside a
-git work tree, when git cannot be run, or when the build declared an error. `dtk log build --full | dtk pipe build`
-lists them all, grouped, at any time. `dtk dotnet publish` and `dtk dotnet pack` do the same.
+git work tree, when git cannot be run, or when the build declared an error. `dtk log build --filtered`
+lists them all, grouped, at any time, from the log of the last build. `dtk dotnet publish` and `dtk dotnet pack` do the same.
 The summary is always the last line (`✓ dotnet build …`, or `✗ dotnet build failed (exit 1): 3 errors, 1 warning …`
 when the exit code is non-zero), so `| tail -1` carries the verdict. A coding agent should read the whole (short) output instead of piping it into `tail` or `grep`, which would drop the diagnostics above the status line or the status line itself.
 
@@ -399,7 +399,9 @@ dtk log --all            # include other projects
 dtk log test --filtered  # the saved run, filtered again with its own exit code
 ```
 
-`--filtered` prints the selected log through the filter of the command it recorded, as that run would have printed it without a cap, and writes no new log. It takes `--index` and `--all`, and three of the run's options: `--max-lines`, and `--names` and `--show-output` for a test log; `--list`, `--full` and `--lines` are errors with it, and so are those three options without it. A log with no header or no exit code, or whose command has no filter, is refused.
+`--filtered` prints the selected log through the filter of the command it recorded, as that run would have printed it without a cap, and writes no new log. It reads the exit code and the arguments the log's header saved, so the verdict is the saved run's, and it lists every warning of a build, publish or pack, not only those of changed files. It takes `--index` and `--all`, and three of the run's options: `--max-lines`, and `--names` and `--show-output` for a test log; `--list`, `--full` and `--lines` are errors with it, and so are those three options without it. A log with no header or no exit code, or whose command has no filter, is refused. A log cut at `tee.maxFileSizeBytes` is filtered as far as it goes, under a `⚠ log truncated at its byte cap` line. `dtk log` exits 0 with `--filtered`; the verdict is in the status line.
+
+The footer of a capped run names this command: `… 7 more lines (dtk log test --filtered)`.
 
 Logs are written by the tee feature, which defaults to `tee.mode = Failures`: the latest run of each kind (build, test, …) in each project is always saved, so `dtk log` never shows an older run as the latest, and older runs are kept only when they failed with at least 500 bytes of output. Use `dtk config set tee.mode Always` to keep older passing runs too. Logs written by dtk 0.6.0 or earlier carry no project metadata and appear only under `--all`.
 
@@ -513,7 +515,22 @@ A command containing `--tee` is never auto-approved by an agent hook; see [AI Ag
 
 ### `--max-lines <n>`
 
-Caps the filtered output at `n` lines, keeping the first ones (where `| tail -n` kept the last `n`, the hook's rewrite of `| tail -n` and `| head -n` to this option gives the first `n` plus the status line): dtk lists the most important item first, the first failure or the first error file. `0`, the default, turns the cap off. The status line and the `--show-log` hint are never counted and never cut; a footer goes right before them: `… 42 more lines (dtk log)`, or `… 42 more lines (rerun without --max-lines)` when `tee.mode` is `Never` and there is no log to point to. The cap applies to every output dtk prints, the raw-tail fallback included. Only an integer is read as the value (`dtk: --max-lines needs a number` otherwise), so `--max-lines --filter X` is an error and `X` is never taken as a number.
+Caps the filtered output at `n` lines, keeping the first ones (where `| tail -n` kept the last `n`, the hook's rewrite of `| tail -n` and `| head -n` to this option gives the first `n` plus the status line): dtk lists the most important item first, the first failure or the first error file. `0`, the default, turns the cap off. The status line and the `--show-log` hint are never counted and never cut; a footer goes right before them: `… 42 more lines (dtk log build --filtered)`, which prints the whole filtered report from the saved log, or `… 42 more lines (rerun without --max-lines)` when `tee.mode` is `Never` and there is no log to point to. It reads `(dtk log)`, the raw log, for `stryker` and `jb cleanupcode`, whose filters read a file the log does not hold, and when the filter fell back to the raw tail. The cap applies to every output dtk prints, the raw-tail fallback included. Only an integer is read as the value (`dtk: --max-lines needs a number` otherwise), so `--max-lines --filter X` is an error and `X` is never taken as a number.
+
+A failing test run that the cap would cut lists its failures first, one line each, so the cap keeps as many different failures as fit instead of the first few in full. Twelve failures under `--max-lines 6`:
+
+```text
+FAILURES (12), one line each:
+  MyTests.T1 — boom 1 (Tests.cs:1)
+  MyTests.T2 — boom 2 (Tests.cs:2)
+  MyTests.T3 — boom 3 (Tests.cs:3)
+  MyTests.T4 — boom 4 (Tests.cs:4)
+  MyTests.T5 — boom 5 (Tests.cs:5)
+… 7 more lines (dtk log test --filtered)
+✗ dotnet test: 12 failed, 9 passed (1 project, 0.05s)
+```
+
+Each line is the test, the first line of its message and its location; `dtk log test --filtered` prints the full report.
 
 ## Test options
 
