@@ -6,7 +6,7 @@
 
 **A .NET CLI proxy that reduces LLM token usage by filtering the verbose output of `dotnet` commands
 down to only what matters.**
-Prefix `build`, `test`, `restore`, `clean`, `format`, `list package`, `publish`, `pack` and more with `dtk` for
+Prefix `build`, `test`, `restore`, `clean`, `format`, `list package`, `publish`, `pack` and more with `dtk`
 to cut dotnet's output by 60–90% — per-command filters, token analytics, and one-command setup for 17 AI coding agents.
 
 [![CI](https://github.com/HandyS11/DotnetTokenKiller/actions/workflows/ci.yml/badge.svg)](https://github.com/HandyS11/DotnetTokenKiller/actions/workflows/ci.yml)
