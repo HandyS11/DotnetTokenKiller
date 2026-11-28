@@ -19,6 +19,7 @@ public static class ServiceCollectionExtensions
         services.AddTransient<FilteredOutputPipeline>();
         services.AddTransient<FilteredRunUseCase>();
         services.AddTransient<PipeFilterUseCase>();
+        services.AddTransient<LogRefilterUseCase>();
         services.AddTransient<GainReportUseCase>();
         services.AddTransient<ResetTrackingUseCase>();
         services.AddTransient<FullResetUseCase>();

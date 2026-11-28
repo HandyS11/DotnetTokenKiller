@@ -143,6 +143,11 @@ public sealed class FilteredOutputPipeline(
         // Capped before the --tee warning and the hint go in, so neither is ever counted or cut: tail, footer,
         // warning, hint, status.
         filtered = OutputCap.Truncate(filtered, options.MaxLines, footerTarget);
+        foreach (var note in request.Notes)
+        {
+            filtered = InsertBeforeLastLine(filtered, note);
+        }
+
         if (request.RawCopyFailure is { } rawCopyFailure)
         {
             // Shown under --quiet too: the user asked for this evidence, and it is incomplete.

@@ -413,6 +413,24 @@ public class FilteredOutputPipelineTests
     }
 
     [Fact]
+    public async Task ProcessAsync_Notes_GoBeforeTheTeeWarningAndTheStatusLine()
+    {
+        _filter.Apply(Arg.Any<string>(), Arg.Any<int>()).Returns("a\n✗ dotnet build: 1 error\n");
+        await using var writer = new StringWriter();
+        var sut = new FilteredOutputPipeline(_tracker, writer, _configProvider);
+        var request = Request(exitCode: 1, options: new OutputOptions(TeePath: "out/raw.log")) with
+        {
+            Notes = ["⚠ note one", "⚠ note two"],
+            RawCopyFailure = "disk"
+        };
+
+        await sut.ProcessAsync(request, SessionWithHint("[full output: /x.log]"));
+
+        writer.ToString().Should().Be(
+            "a\n⚠ note one\n⚠ note two\n⚠ --tee: could not write out/raw.log: disk\n✗ dotnet build: 1 error\n");
+    }
+
+    [Fact]
     public async Task ProcessAsync_RawCopyFailure_IsShownUnderQuiet()
     {
         // Quiet drops dtk's meta-output, but not news that the evidence the user asked for is incomplete.
