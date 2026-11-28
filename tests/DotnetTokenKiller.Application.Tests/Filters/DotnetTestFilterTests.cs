@@ -1733,16 +1733,50 @@ public class DotnetTestFilterTests
     }
 
     [Fact]
-    public void Apply_ZeroExitWithFailedSummary_NeverReportsZeroTestsFound()
+    public void Apply_ZeroExitWithFailedSummary_ReportsTheFailuresNotZeroTests()
     {
-        // Kills the `TotalFailed: 0` clause of noTestEvidence: a "Failed!" summary on exit 0 carries
-        // TotalFailed > 0, so the guard must not fire. The success formatter never prints TotalFailed,
-        // so the pinned output is the plain passed-count line, not a failure report.
+        // A "Failed!" summary on exit 0 carries TotalFailed > 0, so the failure branch of FormatOutput
+        // returns before FormatZeroTests is reached; that method's `TotalFailed: 0` clause stays as a
+        // guard. The report is the failed run's, under the warning glyph.
         const string input = "Failed!  - Failed: 2, Passed: 0, Skipped: 0, Total: 2, Duration: 10 ms - T.dll";
 
         var result = _sut.Apply(input, exitCode: 0);
 
-        result.Should().Be("✓ dotnet test: 0 passed (1 project, 0.01s)\n");
+        result.Should().Be("FAILURES (2):\n⚠ dotnet test: 2 failed, 0 passed (1 project, 0.01s)\n");
+    }
+
+    [Theory]
+    [InlineData("dotnet_test_failures.txt", 1, "⚠ dotnet test: 2 failed, 41 passed (1 project, 0.23s)")]
+    [InlineData("dotnet_test_mtp_failures.txt", 2, "⚠ dotnet test: 1 failed, 2 passed (1 project, 0.33s)")]
+    [InlineData("dotnet_test_mtp_xunit3_failures.txt", 2, "⚠ dotnet test: 3 failed, 1 passed (1 project, 0.51s)")]
+    public void Apply_ZeroExitOverAFailedSummary_ListsTheFailuresUnderAWarning(string fixtureName,
+        int failingExitCode, string statusLine)
+    {
+        var fixture = LoadFixture(fixtureName);
+
+        var result = _sut.Apply(fixture, exitCode: 0);
+
+        LastLine(result).Should().Be(statusLine);
+        result.Should().Be(WithWarningGlyph(_sut.Apply(fixture, failingExitCode)));
+    }
+
+    [Fact]
+    public void Apply_ZeroExitOverAFailedSummary_KeepsTheBuildFailureOfAFailedRun()
+    {
+        var fixture = LoadFixture("dotnet_test_compile_errors_mixed.txt");
+
+        var result = _sut.Apply(fixture, exitCode: 0);
+
+        result.Should().Be(WithWarningGlyph(_sut.Apply(fixture, exitCode: 1)));
+        LastLine(result).Should().MatchRegex(
+            @"^⚠ dotnet test: 1 failed, 2 passed · 1 project did not build \(34 errors\) \(1 project, [^)]+\) · 1 build warning \(CS0219\)$");
+    }
+
+    private static string WithWarningGlyph(string failedReport)
+    {
+        var lastLineStart = failedReport.TrimEnd('\n').LastIndexOf('\n') + 1;
+        failedReport[lastLineStart].Should().Be('✗', "the failed run's status line starts with the failure glyph");
+        return $"{failedReport.AsSpan(0, lastLineStart)}⚠{failedReport.AsSpan(lastLineStart + 1)}";
     }
 
     [Fact]

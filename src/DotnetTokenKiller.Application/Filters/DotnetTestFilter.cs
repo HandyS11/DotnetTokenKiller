@@ -63,8 +63,9 @@ public sealed partial class DotnetTestFilter(string? rootPath = null) : IContext
     /// <summary>Applies the filter to the test output.</summary>
     /// <param name="strippedOutput">The test output to filter, with ANSI escape sequences already stripped.</param>
     /// <param name="exitCode">
-    /// The process exit code; the sole source of truth for the success/failure verdict, except that
-    /// Microsoft.Testing.Platform's exit code 8 with its "Zero tests ran" verdict reads as a zero-tests warning.
+    /// The process exit code; it decides the success/failure verdict, except that a summary declaring failed tests
+    /// overrules a zero exit (a warning, not a pass), and that Microsoft.Testing.Platform's exit code 8 with its
+    /// "Zero tests ran" verdict reads as a zero-tests warning.
     /// </param>
     public string Apply(string strippedOutput, int exitCode) =>
         Apply(strippedOutput, exitCode, FilterContext.Unknown).Output;
@@ -74,7 +75,10 @@ public sealed partial class DotnetTestFilter(string? rootPath = null) : IContext
     /// <c>--fail-on-empty</c> in <paramref name="context"/> turns into a failure line.
     /// </summary>
     /// <param name="strippedOutput">The test output to filter, with ANSI escape sequences already stripped.</param>
-    /// <param name="exitCode">The process exit code, as for <see cref="Apply(string, int)"/>.</param>
+    /// <param name="exitCode">
+    /// The process exit code, as for <see cref="Apply(string, int)"/>: a summary declaring failed tests overrules a
+    /// zero one.
+    /// </param>
     /// <param name="context">The run's context: its test options, and the files the work in progress changed.</param>
     public FilterResult Apply(string strippedOutput, int exitCode, FilterContext context)
     {
@@ -880,10 +884,28 @@ public sealed partial class DotnetTestFilter(string? rootPath = null) : IContext
         state.ProjectCount = Math.Max(1, state.ProjectCount);
     }
 
+    /// <summary>
+    /// The status glyph of a failed run: <c>✗</c> for a non-zero exit, <c>⚠</c> for a zero exit whose summary
+    /// declares failed tests, <see langword="null"/> when the run did not fail. A failure header alone never counts
+    /// on a zero exit, since a passing test may print one.
+    /// </summary>
+    /// <param name="state">The parsed run.</param>
+    /// <param name="exitCode">The run's exit code.</param>
+    private static char? FailureGlyph(ParseState state, int exitCode)
+    {
+        if (exitCode != 0)
+        {
+            return '\u2717';
+        }
+
+        return state.TotalFailed > 0 ? '\u26a0' : null;
+    }
+
     private static FilterResult FormatOutput(ParseState state, int exitCode, MsBuildDiagnosticReport buildReport,
         bool failOnEmpty, Lazy<WorkTreeChanges?> changes)
     {
         var elapsed = DurationFormat.Format(state.TotalDurationMs, state.DurationExact);
+        var glyph = FailureGlyph(state, exitCode);
 
         // A run that knows which files the work in progress changed lists their warnings right above its status line,
         // which says how many there are; a project that did not build reports its errors instead. git runs only for
@@ -894,24 +916,26 @@ public sealed partial class DotnetTestFilter(string? rootPath = null) : IContext
 
         // A project that did not compile never ran its tests, and says why in the same diagnostics a
         // build prints; that comes first, with whatever the other projects' tests reported after it. Only
-        // a failed run can have a build failure: on a zero exit a diagnostic-shaped line is never one.
+        // a failed run can have a build failure: on a zero exit a diagnostic-shaped line is never one, and a
+        // summary that declares failed tests makes the run one (glyph is then a warning).
         // Only a parsed error counts: MSBuild's declared "N Error(s)" can include one no pattern matched,
         // and a status line over an empty body would lose its cause, so such a run falls through and, with
         // nothing else to report, yields to the raw tail.
-        if (exitCode != 0 && buildReport.ParsedErrorCount > 0)
+        if (glyph is { } buildGlyph && buildReport.ParsedErrorCount > 0)
         {
-            return new FilterResult(FormatBuildFailure(state, buildReport, elapsed, DescribeBuildWarnings(buildReport)));
+            return new FilterResult(
+                FormatBuildFailure(state, buildReport, elapsed, DescribeBuildWarnings(buildReport), buildGlyph));
         }
 
         // A failed run (non-zero exit) with any parsed failure — from a summary or from failure
         // headers alone (crashed host) — always renders its failures, so it can never silently
-        // collapse to empty. The exit code stays the sole verdict (the one exception, MTP's exit 8 with
-        // its "Zero tests ran" verdict, is below): on a zero exit we never emit a FAILURES report just
-        // because a stray line happened to match a failure-shaped pattern.
-        if (exitCode != 0 && (state.TotalFailed > 0 || state.Failures.Count > 0))
+        // collapse to empty. On a zero exit only a summary's declared failed count makes a failed run (the
+        // other exception, MTP's exit 8 with its "Zero tests ran" verdict, is below): we never emit a FAILURES
+        // report just because a stray line happened to match a failure-shaped pattern.
+        if (glyph is { } failureGlyph && (state.TotalFailed > 0 || state.Failures.Count > 0))
         {
-            return new FilterResult(
-                BeforeStatusLine(FormatFailures(state, elapsed, warnings: Warnings()), ChangedWarnings()));
+            return new FilterResult(BeforeStatusLine(
+                FormatFailures(state, elapsed, failureGlyph, warnings: Warnings()), ChangedWarnings()));
         }
 
         // A listing that found names wins even beside a "No test matches" line: that one is another
@@ -1128,17 +1152,18 @@ public sealed partial class DotnetTestFilter(string? rootPath = null) : IContext
     /// <param name="report">The build's diagnostics, with at least one error.</param>
     /// <param name="elapsed">The test run's duration.</param>
     /// <param name="warnings">What the status line says of the build's warnings, from <see cref="DescribeBuildWarnings"/>.</param>
+    /// <param name="glyph">The status line's glyph, from <see cref="FailureGlyph"/>.</param>
     private static string FormatBuildFailure(ParseState state, MsBuildDiagnosticReport report, string elapsed,
-        string warnings)
+        string warnings, char glyph)
     {
         var diagnostics = report.RenderDiagnostics();
         var buildFailure = DescribeBuildFailure(report);
         if (state.ProjectCount > 0 || state.TotalFailed > 0 || state.Failures.Count > 0)
         {
-            return diagnostics + FormatFailures(state, elapsed, buildFailure, warnings);
+            return diagnostics + FormatFailures(state, elapsed, glyph, buildFailure, warnings);
         }
 
-        return $"{diagnostics}\u2717 dotnet test: {buildFailure}{warnings}\n";
+        return $"{diagnostics}{glyph} dotnet test: {buildFailure}{warnings}\n";
     }
 
     /// <summary>What did not build, as the status line says it: <c>1 project did not build (34 errors)</c>.</summary>
@@ -1164,9 +1189,10 @@ public sealed partial class DotnetTestFilter(string? rootPath = null) : IContext
     /// </summary>
     /// <param name="state">The parsed run.</param>
     /// <param name="elapsed">The test run's duration.</param>
+    /// <param name="glyph">The status line's glyph, from <see cref="FailureGlyph"/>.</param>
     /// <param name="buildFailure">What did not build, or <see langword="null"/> when everything did.</param>
     /// <param name="warnings">What the status line says of the build's warnings, from <see cref="DescribeBuildWarnings"/>.</param>
-    private static string FormatFailures(ParseState state, string elapsed, string? buildFailure = null,
+    private static string FormatFailures(ParseState state, string elapsed, char glyph, string? buildFailure = null,
         string warnings = "")
     {
         // When a summary is present, its failed count is authoritative; when the host crashed before
@@ -1193,7 +1219,7 @@ public sealed partial class DotnetTestFilter(string? rootPath = null) : IContext
 
         var buildSuffix = buildFailure is null ? string.Empty : $" \u00b7 {buildFailure}";
         sb.AppendLine(CultureInfo.InvariantCulture,
-            $"\u2717 dotnet test: {failedCount} failed, {state.TotalPassed} passed{(state.TotalSkipped > 0 ? $", {state.TotalSkipped} skipped" : string.Empty)}{buildSuffix}{context}{warnings}");
+            $"{glyph} dotnet test: {failedCount} failed, {state.TotalPassed} passed{(state.TotalSkipped > 0 ? $", {state.TotalSkipped} skipped" : string.Empty)}{buildSuffix}{context}{warnings}");
 
         // Normalize to '\n' so failure output matches the success paths (which use explicit '\n')
         // and stays identical across platforms; StringBuilder.AppendLine emits '\r\n' on Windows.
