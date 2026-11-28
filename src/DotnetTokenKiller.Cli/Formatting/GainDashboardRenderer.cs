@@ -34,23 +34,40 @@ internal static class GainDashboardRenderer
 
     private static void RenderRecap(IAnsiConsole console, GainSummary summary)
     {
-        var pct = summary.AverageSavingsPercentage.ToString("F1", CultureInfo.InvariantCulture);
+        var readPct = summary.ReadSavingsPercentage;
         var avgTime = summary.TotalCommands > 0
             ? TimeSpan.FromTicks(summary.TotalExecutionTime.Ticks / summary.TotalCommands)
             : TimeSpan.Zero;
+        var saved = TokenFormat.Tokens(summary.ReadSavedTokens);
+        var savedText = readPct is { } p ? $"{saved} ({Percent(p)}%)" : saved;
 
         console.MarkupLine($"Total commands:    {summary.TotalCommands.ToString(CultureInfo.InvariantCulture)}");
-        console.MarkupLine($"Without tool:      {TokenFormat.Tokens(summary.TotalInputTokens)}");
-        console.MarkupLine($"Used by tool:      {TokenFormat.Tokens(summary.TotalOutputTokens)}");
-        console.MarkupLine($"[green]Tokens saved:      {TokenFormat.Tokens(summary.TotalSavedTokens)} ({pct}%)[/]");
+        console.MarkupLine($"dotnet printed:    {TokenFormat.Tokens(summary.TotalInputTokens)}");
+        console.MarkupLine($"Read without dtk:  {TokenFormat.Tokens(summary.TotalBaselineTokens)}");
+        console.MarkupLine($"Read with dtk:     {TokenFormat.Tokens(summary.TotalOutputTokens)}");
+        console.MarkupLine($"[{SavedColor(summary.ReadSavedTokens)}]Tokens saved:      {savedText}[/]");
+        console.MarkupLine(
+            $"Typical run:       {TokenFormat.Tokens(summary.MedianInputTokens)} → {TokenFormat.Tokens(summary.MedianOutputTokens)} tokens (median)");
         console.MarkupLine(
             $"Total exec time:   {TokenFormat.Duration(summary.TotalExecutionTime)} (avg {TokenFormat.Duration(avgTime)})");
 
-        var filled = (int)Math.Clamp(Math.Round(summary.AverageSavingsPercentage / 100.0 * MeterWidth), 0, MeterWidth);
+        var filled = readPct is { } r
+            ? (int)Math.Clamp(Math.Round(r / 100.0 * MeterWidth), 0, MeterWidth)
+            : 0;
+        var figure = readPct is { } f ? $" {Percent(f)}%" : string.Empty;
         console.MarkupLine(
-            $"Efficiency meter: [green]{new string('█', filled)}[/][grey]{new string('░', MeterWidth - filled)}[/] {pct}%");
+            $"Efficiency meter: [green]{new string('█', filled)}[/][grey]{new string('░', MeterWidth - filled)}[/]{figure}");
+
+        if (summary.EstimatedBaselineRuns > 0)
+        {
+            console.MarkupLine(
+                $"Read without dtk is estimated for {summary.EstimatedBaselineRuns.ToString(CultureInfo.InvariantCulture)} of {summary.TotalCommands.ToString(CultureInfo.InvariantCulture)} runs: they have no recorded baseline.");
+        }
+
         console.WriteLine();
     }
+
+    private static string Percent(double value) => value.ToString("F1", CultureInfo.InvariantCulture);
 
     private static void RenderTable(IAnsiConsole console, GainSummary summary)
     {
@@ -68,19 +85,19 @@ internal static class GainDashboardRenderer
             }
         }
 
-        var maxSaved = rows.Count > 0 ? rows.Max(r => r.Detail.TotalSavedTokens) : 0;
+        var maxSaved = rows.Count > 0 ? rows.Max(r => r.Detail.ReadSavedTokens) : 0;
 
         console.MarkupLine("[bold]By Command[/]");
 
         var table = new Table()
             .Border(TableBorder.Horizontal)
-            .AddColumn("Command")
+            .AddColumn(new TableColumn("Command").PadLeft(0))
             .AddColumn(new TableColumn("Runs").RightAligned())
             .AddColumn(new TableColumn("Without Tool").RightAligned())
             .AddColumn(new TableColumn("Used by Tool").RightAligned())
             .AddColumn(new TableColumn("Saved").RightAligned())
-            .AddColumn(new TableColumn("Avg%").RightAligned())
-            .AddColumn("Impact");
+            .AddColumn(new TableColumn("Saved%").RightAligned())
+            .AddColumn(new TableColumn("Impact").PadRight(0));
 
         string? previousCommand = null;
         foreach (var (command, label, color, d) in rows)
@@ -95,13 +112,14 @@ internal static class GainDashboardRenderer
             table.AddRow(
                 new Markup($"[{color}]{label.EscapeMarkup()}[/]"),
                 new Text(d.RunCount.ToString(CultureInfo.InvariantCulture)),
-                new Text(TokenFormat.Tokens(d.TotalInputTokens)),
+                new Text(TokenFormat.Tokens(d.TotalBaselineTokens)),
                 new Text(TokenFormat.Tokens(d.TotalOutputTokens)),
                 new Markup(
-                    $"[{SavedColor(d.TotalSavedTokens)}]{TokenFormat.Tokens(d.TotalSavedTokens)}[/]"),
-                new Markup(
-                    $"[{PctColor(d.AverageSavingsPercentage)}]{d.AverageSavingsPercentage.ToString("F1", CultureInfo.InvariantCulture)}%[/]"),
-                new Markup(ImpactBar(d.TotalSavedTokens, maxSaved)));
+                    $"[{SavedColor(d.ReadSavedTokens)}]{TokenFormat.Tokens(d.ReadSavedTokens)}[/]"),
+                new Markup(d.ReadSavingsPercentage is { } pct
+                    ? $"[{PctColor(pct)}]{Percent(pct)}%[/]"
+                    : "—"),
+                new Markup(ImpactBar(d.ReadSavedTokens, maxSaved)));
         }
 
         console.Write(table);

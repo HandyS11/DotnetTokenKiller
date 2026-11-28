@@ -3,7 +3,9 @@ using DotnetTokenKiller.Application.UseCases;
 using DotnetTokenKiller.Cli.Commands;
 using DotnetTokenKiller.Cli.Commands.Settings;
 using DotnetTokenKiller.Domain.Tracking;
+using DotnetTokenKiller.Infrastructure.Tracking;
 using FluentAssertions;
+using Microsoft.Data.Sqlite;
 using Spectre.Console.Testing;
 using Xunit;
 
@@ -263,12 +265,12 @@ public class GainCommandTests
     public async Task ExecuteAsync_WithData_DisplaysAllColumnHeaders()
     {
         // Kills string mutations on column header literals ("Command", "Runs", etc.)
-        var successDetail = new CommandGainDetail(2, 1000, 150, 850, 85.0);
+        var successDetail = new CommandGainDetail(2, 1000, 150, 850, 85.0) { TotalBaselineTokens = 1000 };
         var details = new Dictionary<string, CommandGainDetail>(StringComparer.Ordinal)
         {
-            ["build"] = new(2, 1000, 150, 850, 85.0, successDetail)
+            ["build"] = new(2, 1000, 150, 850, 85.0, successDetail) { TotalBaselineTokens = 1000 }
         };
-        var summary = new GainSummary(2, 1000, 150, 850, 85.0, details);
+        var summary = new GainSummary(2, 1000, 150, 850, 85.0, details) { TotalBaselineTokens = 1000 };
         var (command, console, _) = Create(summary);
 
         await command.RunAsync(new GainCommandSettings(), CancellationToken.None);
@@ -278,7 +280,7 @@ public class GainCommandTests
         console.Output.Should().Contain("Without Tool");
         console.Output.Should().Contain("Used by Tool");
         console.Output.Should().Contain("Saved");
-        console.Output.Should().Contain("Avg%");
+        console.Output.Should().Contain("Saved%");
         console.Output.Should().Contain("Impact");
     }
 
@@ -290,15 +292,19 @@ public class GainCommandTests
         {
             ["build"] = new(3, 1500, 300, 1200, 80.0, successDetail)
         };
-        var summary = new GainSummary(3, 1500, 300, 1200, 80.0, details, TimeSpan.FromSeconds(2));
+        var summary = new GainSummary(3, 1500, 300, 1200, 80.0, details, TimeSpan.FromSeconds(2))
+        {
+            TotalBaselineTokens = 1500
+        };
         var (command, console, _) = Create(summary);
 
         await command.RunAsync(new GainCommandSettings(), CancellationToken.None);
 
         console.Output.Should().Contain("DTK Token Savings (Global Scope)");
         console.Output.Should().Contain("Total commands:    3");
-        console.Output.Should().Contain("Without tool:      1.5K");
-        console.Output.Should().Contain("Used by tool:      300");
+        console.Output.Should().Contain("dotnet printed:    1.5K");
+        console.Output.Should().Contain("Read without dtk:  1.5K");
+        console.Output.Should().Contain("Read with dtk:     300");
         console.Output.Should().Contain("Tokens saved:      1.2K (80.0%)");
         console.Output.Should().Contain("Efficiency meter:");
     }
@@ -360,12 +366,12 @@ public class GainCommandTests
     public async Task ExecuteAsync_WithSuccessDetail_DisplaysFormattedPercentage()
     {
         // Kills string mutation on "F1" format specifier and "%" literal in AverageSavingsPercentage display
-        var successDetail = new CommandGainDetail(1, 1000, 167, 833, 83.3);
+        var successDetail = new CommandGainDetail(1, 1000, 167, 833, 83.3) { TotalBaselineTokens = 1000 };
         var details = new Dictionary<string, CommandGainDetail>(StringComparer.Ordinal)
         {
-            ["build"] = new(1, 1000, 167, 833, 83.3, successDetail)
+            ["build"] = new(1, 1000, 167, 833, 83.3, successDetail) { TotalBaselineTokens = 1000 }
         };
-        var summary = new GainSummary(1, 1000, 167, 833, 83.3, details);
+        var summary = new GainSummary(1, 1000, 167, 833, 83.3, details) { TotalBaselineTokens = 1000 };
         var (command, console, _) = Create(summary);
 
         await command.RunAsync(new GainCommandSettings(), CancellationToken.None);
@@ -483,10 +489,177 @@ public class GainCommandTests
     }
 
     [Fact]
-    public void CsvHeader_EndsWithOutcomeThenSource()
+    public void CsvHeader_KeepsItsColumnsAndAppendsBaselineTokens()
     {
-        // The export must carry both new dimensions, in order, or the CSV silently loses them.
-        GainCommand.CsvHeader.Should().EndWith(",outcome,source");
+        GainCommand.CsvHeader.Should().StartWith(
+            "timestamp,command,project_path,input_tokens,output_tokens,saved_tokens,savings_pct,execution_time_ms,success,outcome,source");
+        GainCommand.CsvHeader.Should().EndWith(",source,baseline_tokens");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ExportCsv_WritesTheBaselineOrAnEmptyField()
+    {
+        var writer = new StringWriter();
+        var tracker = new StubTracker
+        {
+            History =
+            [
+                NewRecord(42),
+                NewRecord(null)
+            ]
+        };
+        var command = new GainCommand(new GainReportUseCase(tracker), new TestConsole(), writer);
+
+        await command.RunAsync(new GainCommandSettings
+        {
+            Export = "csv"
+        }, CancellationToken.None);
+
+        var rows = writer.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(l => l.TrimEnd('\r')).Skip(1).ToList();
+        rows.Should().HaveCount(2);
+        rows[0].Should().EndWith(",Run,42");
+        rows[1].Should().EndWith(",Run,");
+
+        static CommandRecord NewRecord(int? baseline) => new(
+            new DateTimeOffset(2025, 1, 15, 10, 0, 0, TimeSpan.Zero),
+            "build",
+            "/my/project",
+            new TokenStatistics(1000, 150, 850, 85.0),
+            TimeSpan.FromMilliseconds(500))
+        {
+            BaselineTokens = baseline
+        };
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_JsonMode_CarriesTheReadFiguresBesideTheRawOnes()
+    {
+        var detail = new CommandGainDetail(2, 2500, 400, 2100, 84.0) { TotalBaselineTokens = 1600 };
+        var details = new Dictionary<string, CommandGainDetail>(StringComparer.Ordinal)
+        {
+            ["build"] = new(2, 2500, 400, 2100, 84.0, detail) { TotalBaselineTokens = 1600 }
+        };
+        var summary = new GainSummary(2, 2500, 400, 2100, 84.0, details)
+        {
+            TotalBaselineTokens = 1600,
+            EstimatedBaselineRuns = 1,
+            MedianInputTokens = 319,
+            MedianOutputTokens = 19
+        };
+        var (command, _, writer) = Create(summary);
+
+        await command.RunAsync(new GainCommandSettings
+        {
+            Json = true
+        }, CancellationToken.None);
+
+        using var doc = JsonDocument.Parse(writer.ToString());
+        var root = doc.RootElement;
+        root.GetProperty("TotalInputTokens").GetInt64().Should().Be(2500);
+        root.GetProperty("TotalSavedTokens").GetInt64().Should().Be(2100);
+        root.GetProperty("TotalBaselineTokens").GetInt64().Should().Be(1600);
+        root.GetProperty("ReadSavedTokens").GetInt64().Should().Be(1200);
+        root.GetProperty("ReadSavingsPercentage").GetDouble().Should().Be(75.0);
+        root.GetProperty("EstimatedBaselineRuns").GetInt32().Should().Be(1);
+        root.GetProperty("MedianInputTokens").GetInt32().Should().Be(319);
+        root.GetProperty("MedianOutputTokens").GetInt32().Should().Be(19);
+        root.GetProperty("CommandDetails").GetProperty("build").GetProperty("TotalBaselineTokens").GetInt64()
+            .Should().Be(1600);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_JsonMode_NoData_CarriesZeroedReadFields()
+    {
+        var (command, _, writer) = Create();
+
+        await command.RunAsync(new GainCommandSettings
+        {
+            Json = true
+        }, CancellationToken.None);
+
+        using var doc = JsonDocument.Parse(writer.ToString());
+        var root = doc.RootElement;
+        root.GetProperty("ReadSavingsPercentage").ValueKind.Should().Be(JsonValueKind.Null);
+        root.GetProperty("TotalBaselineTokens").GetInt64().Should().Be(0);
+        root.GetProperty("ReadSavedTokens").GetInt64().Should().Be(0);
+        root.GetProperty("EstimatedBaselineRuns").GetInt32().Should().Be(0);
+        root.GetProperty("MedianInputTokens").GetInt32().Should().Be(0);
+        root.GetProperty("MedianOutputTokens").GetInt32().Should().Be(0);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_DatabaseWrittenBeforeTheBaseline_ReportsWithTheEstimateLineAsync()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"dtk-gain-{Guid.NewGuid():N}.db");
+        try
+        {
+            await using (var setup = new SqliteConnection($"Data Source={path}"))
+            {
+                await setup.OpenAsync();
+                await using var create = setup.CreateCommand();
+                create.CommandText = """
+                                     CREATE TABLE commands (
+                                         id INTEGER PRIMARY KEY AUTOINCREMENT,
+                                         timestamp TEXT NOT NULL,
+                                         command TEXT NOT NULL,
+                                         project_path TEXT NOT NULL,
+                                         input_tokens INTEGER NOT NULL,
+                                         output_tokens INTEGER NOT NULL,
+                                         saved_tokens INTEGER NOT NULL,
+                                         savings_percentage REAL NOT NULL,
+                                         execution_time_ms REAL NOT NULL,
+                                         success INTEGER NOT NULL DEFAULT 1,
+                                         outcome TEXT NOT NULL DEFAULT 'Filtered',
+                                         source TEXT NOT NULL DEFAULT 'Run'
+                                     );
+                                     INSERT INTO commands (timestamp, command, project_path, input_tokens,
+                                         output_tokens, saved_tokens, savings_percentage, execution_time_ms,
+                                         success, outcome, source)
+                                     VALUES (@now, 'build', '/p', 20000, 100, 19900, 99.5, 10, 1, 'Filtered', 'Run');
+                                     """;
+                create.Parameters.AddWithValue("@now", DateTimeOffset.UtcNow.ToString("O"));
+                await create.ExecuteNonQueryAsync();
+            }
+
+            await using var tracker = new SqliteTracker($"Data Source={path}");
+            var useCase = new GainReportUseCase(tracker);
+
+            var first = new TestConsole();
+            await new GainCommand(useCase, first, new StringWriter())
+                .RunAsync(new GainCommandSettings(), CancellationToken.None);
+            first.Output.Should().Contain("Read without dtk:  8.0K");
+            first.Output.Should().Contain("Read without dtk is estimated for 1 of 1 runs");
+
+            await tracker.RecordAsync(new CommandRecord(
+                DateTimeOffset.UtcNow,
+                "build",
+                "/p",
+                new TokenStatistics(1000, 100, 900, 90.0),
+                TimeSpan.FromMilliseconds(10))
+            {
+                BaselineTokens = 1000
+            });
+
+            var second = new TestConsole();
+            await new GainCommand(useCase, second, new StringWriter())
+                .RunAsync(new GainCommandSettings(), CancellationToken.None);
+            second.Output.Should().Contain("1 of 2 runs");
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            foreach (var file in Directory.GetFiles(Path.GetTempPath(), Path.GetFileName(path) + "*"))
+            {
+                File.Delete(file);
+            }
+
+            var pending = path + ".pending";
+            if (Directory.Exists(pending))
+            {
+                Directory.Delete(pending, true);
+            }
+        }
     }
 
     [Fact]

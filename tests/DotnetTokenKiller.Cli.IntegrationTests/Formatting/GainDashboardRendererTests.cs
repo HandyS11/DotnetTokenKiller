@@ -9,21 +9,25 @@ namespace DotnetTokenKiller.Cli.IntegrationTests.Formatting;
 public class GainDashboardRendererTests
 {
     private static GainSummary MakeSummary(
-        double avgPct = 84.0,
+        long totalBaseline = 2500,
         long totalSaved = 2100,
         TimeSpan? execTime = null)
     {
         var successDetail = new CommandGainDetail(3, 1500, 250, 1250, 83.3,
-            TotalExecutionTime: TimeSpan.FromMilliseconds(1500));
+            TotalExecutionTime: TimeSpan.FromMilliseconds(1500))
+        { TotalBaselineTokens = 1500 };
         var failureDetail = new CommandGainDetail(2, 1000, 150, 850, 35.0,
-            TotalExecutionTime: TimeSpan.FromMilliseconds(1000));
+            TotalExecutionTime: TimeSpan.FromMilliseconds(1000))
+        { TotalBaselineTokens = 1000 };
         var details = new Dictionary<string, CommandGainDetail>(StringComparer.Ordinal)
         {
-            ["build"] = new(5, 2500, 400, totalSaved, avgPct, successDetail, failureDetail,
+            ["build"] = new(5, 2500, 400, totalSaved, 84.0, successDetail, failureDetail,
                 TimeSpan.FromMilliseconds(2500))
+            { TotalBaselineTokens = totalBaseline }
         };
-        return new GainSummary(5, 2500, 400, totalSaved, avgPct, details,
-            execTime ?? TimeSpan.FromMilliseconds(2500));
+        return new GainSummary(5, 2500, 400, totalSaved, 84.0, details,
+            execTime ?? TimeSpan.FromMilliseconds(2500))
+        { TotalBaselineTokens = totalBaseline };
     }
 
     private static TestConsole Render(GainSummary summary, string scope = "Global Scope")
@@ -73,27 +77,120 @@ public class GainDashboardRendererTests
         var console = Render(MakeSummary());
 
         console.Output.Should().Contain("Total commands:    5");
-        console.Output.Should().Contain("Without tool:      2.5K");
-        console.Output.Should().Contain("Used by tool:      400");
+        console.Output.Should().Contain("dotnet printed:    2.5K");
+        console.Output.Should().Contain("Read without dtk:  2.5K");
+        console.Output.Should().Contain("Read with dtk:     400");
         console.Output.Should().Contain("Tokens saved:      2.1K (84.0%)");
         console.Output.Should().Contain("Total exec time:   2.5s (avg 500ms)");
     }
 
     [Fact]
-    public void Render_EfficiencyMeter_FillsProportionally()
+    public void Render_WritesTheRecapInReadOrder()
     {
-        // 50% of a 24-char meter = 12 filled blocks.
-        var console = Render(MakeSummary(avgPct: 50.0));
+        var summary = new GainSummary(5, 2500, 400, 2100, 84.0,
+            new Dictionary<string, CommandGainDetail>(StringComparer.Ordinal))
+        {
+            TotalBaselineTokens = 1600,
+            MedianInputTokens = 319,
+            MedianOutputTokens = 19
+        };
 
-        console.Output.Should().Contain("Efficiency meter: " + new string('█', 12) + new string('░', 12) + " 50.0%");
+        var console = Render(summary);
+
+        string[] expected =
+        [
+            "Total commands:    5",
+            "dotnet printed:    2.5K",
+            "Read without dtk:  1.6K",
+            "Read with dtk:     400",
+            "Tokens saved:      1.2K (75.0%)",
+            "Typical run:       319 → 19 tokens (median)"
+        ];
+        var lines = console.Lines.ToList();
+        var indexes = expected
+            .Select(e => lines.FindIndex(l => l.Contains(e, StringComparison.Ordinal)))
+            .ToList();
+        indexes.Should().OnlyContain(i => i >= 0);
+        indexes.Should().BeInAscendingOrder();
     }
 
     [Fact]
-    public void Render_EfficiencyMeter_ClampsOutOfRangePercentage()
+    public void Render_EfficiencyMeter_FollowsTheReadPercentage()
     {
-        var console = Render(MakeSummary(avgPct: 150.0));
+        // 1600 -> 400 is 75.0% of the baseline: 18 of 24 blocks.
+        var summary = new GainSummary(5, 2500, 400, 2100, 10.0,
+            new Dictionary<string, CommandGainDetail>(StringComparer.Ordinal))
+        { TotalBaselineTokens = 1600 };
 
-        console.Output.Should().Contain(new string('█', 24) + " 150.0%");
+        var console = Render(summary);
+
+        console.Output.Should().Contain("Efficiency meter: " + new string('█', 18) + new string('░', 6) + " 75.0%");
+    }
+
+    [Fact]
+    public void Render_NegativeTotal_ShowsTheNumberAndNoPercentage()
+    {
+        var summary = new GainSummary(2, 0, 470, -470, 0.0,
+            new Dictionary<string, CommandGainDetail>(StringComparer.Ordinal));
+
+        var console = Render(summary);
+
+        var saved = console.Lines.Single(l => l.Contains("Tokens saved:", StringComparison.Ordinal));
+        saved.Trim().Should().Be("Tokens saved:      -470");
+        saved.Should().NotContain("%");
+        var meter = console.Lines.Single(l => l.Contains("Efficiency meter:", StringComparison.Ordinal));
+        meter.Should().NotContain("█");
+    }
+
+    [Fact]
+    public void Render_EstimatedRuns_AddsTheEstimateLine()
+    {
+        var summary = new GainSummary(5, 2500, 400, 2100, 84.0,
+            new Dictionary<string, CommandGainDetail>(StringComparer.Ordinal))
+        {
+            TotalBaselineTokens = 2500,
+            EstimatedBaselineRuns = 3
+        };
+
+        var console = Render(summary);
+
+        console.Output.Should().Contain(
+            "Read without dtk is estimated for 3 of 5 runs: they have no recorded baseline.");
+    }
+
+    [Fact]
+    public void Render_NoEstimatedRuns_HasNoEstimateLine()
+    {
+        var console = Render(MakeSummary());
+
+        console.Output.Should().NotContain("estimated");
+    }
+
+    [Fact]
+    public void Render_Table_UsesTheReadBaseline()
+    {
+        var detail = new CommandGainDetail(1, 100_000, 500, 99_500, 99.5,
+            TotalExecutionTime: TimeSpan.FromMilliseconds(200))
+        { TotalBaselineTokens = 2000 };
+        var details = new Dictionary<string, CommandGainDetail>(StringComparer.Ordinal)
+        {
+            ["build"] = new(1, 100_000, 500, 99_500, 99.5, detail, null, TimeSpan.FromMilliseconds(200))
+            {
+                TotalBaselineTokens = 2000
+            }
+        };
+        var summary = new GainSummary(1, 100_000, 500, 99_500, 99.5, details, TimeSpan.FromMilliseconds(200))
+        {
+            TotalBaselineTokens = 2000
+        };
+
+        var console = Render(summary);
+
+        var row = console.Lines.Single(l => l.Contains("build (ok)", StringComparison.Ordinal));
+        row.Should().Contain("2.0K");
+        row.Should().Contain("1.5K");
+        row.Should().Contain("75.0%");
+        row.Should().NotContain("100.0K");
     }
 
     [Fact]
@@ -119,12 +216,12 @@ public class GainDashboardRendererTests
         var console = Render(MakeSummary());
 
         console.Output.Should().Contain("1.5K"); // ok row Without Tool
-        console.Output.Should().Contain("83.3%"); // ok row Avg%
-        console.Output.Should().Contain("35.0%"); // fail row Avg%
+        console.Output.Should().Contain("83.3%"); // ok row Saved%
+        console.Output.Should().Contain("85.0%"); // fail row Saved%: 850 of 1000
     }
 
     [Fact]
-    public void Render_Table_NegativeSavings_EmptyImpactBar()
+    public void Render_Table_NegativeRow_ShowsADashForItsPercentage()
     {
         var detail = new CommandGainDetail(2, 0, 1030, -1030, 0.0,
             TotalExecutionTime: TimeSpan.FromMilliseconds(200));
@@ -139,6 +236,7 @@ public class GainDashboardRendererTests
         console.Output.Should().Contain("-1.0K");
         // Per line: the 0% efficiency meter is also a long run of '░'.
         var row = console.Lines.Single(l => l.Contains("format (ok)", StringComparison.Ordinal));
+        row.Should().Contain("—");
         row.Should().Contain(new string('░', 10)); // no fill for negative savings
         row.Should().NotContain("█");
     }
@@ -150,9 +248,11 @@ public class GainDashboardRendererTests
         // Command column wrapping); only the fail row's saved total drops from 850 to 1 so it's
         // the smallest possible positive value relative to the max (1250).
         var successDetail = new CommandGainDetail(3, 1500, 250, 1250, 83.3,
-            TotalExecutionTime: TimeSpan.FromMilliseconds(1500));
+            TotalExecutionTime: TimeSpan.FromMilliseconds(1500))
+        { TotalBaselineTokens = 1500 };
         var failureDetail = new CommandGainDetail(2, 1000, 150, 1, 35.0,
-            TotalExecutionTime: TimeSpan.FromMilliseconds(1000));
+            TotalExecutionTime: TimeSpan.FromMilliseconds(1000))
+        { TotalBaselineTokens = 151 };
         var details = new Dictionary<string, CommandGainDetail>(StringComparer.Ordinal)
         {
             ["build"] = new(5, 2500, 400, 1251, 91.0, successDetail, failureDetail,
