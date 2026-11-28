@@ -19,6 +19,9 @@ public sealed partial class DotnetTestFilter(string? rootPath = null) : IContext
 {
     private const int MaxFailures = 15;
 
+    /// <summary>The most characters of a failure's message on its line of the compact listing.</summary>
+    private const int CompactMessageMaxLen = 120;
+
     /// <summary>How many of a group's test names its entry lists.</summary>
     private const int MaxGroupNames = 3;
 
@@ -104,6 +107,18 @@ public sealed partial class DotnetTestFilter(string? rootPath = null) : IContext
         var changes = new Lazy<WorkTreeChanges?>(() => buildReport.ChangesFor(context));
         var result = FormatOutput(state, exitCode, context.ExitCodeGiven, buildReport, context.Test.FailOnEmpty,
             changes);
+
+        // A cap that would cut the failure listing gets the compact one instead: every failure on one line, and
+        // none of the options that add lines. The state is only read, so the same arguments render it again.
+        if (context.MaxLines > 0 && state.Failures.Count > 0
+                                 && OutputCap.BodyLineCount(result.Output) > context.MaxLines)
+        {
+            state.CompactFailures = true;
+            state.ShowOutput = false;
+            state.ListNames = false;
+            result = FormatOutput(state, exitCode, context.ExitCodeGiven, buildReport, context.Test.FailOnEmpty,
+                changes);
+        }
 
         // Nothing recognised, and the output is not in English: the raw tail the pipeline would show, under a
         // status line that says why and what to do instead of "not recognized".
@@ -1331,6 +1346,12 @@ public sealed partial class DotnetTestFilter(string? rootPath = null) : IContext
 
     private static void AppendFailureBlock(StringBuilder sb, ParseState state, int failedCount)
     {
+        if (state.CompactFailures)
+        {
+            AppendCompactFailures(sb, state, failedCount);
+            return;
+        }
+
         sb.AppendLine(CultureInfo.InvariantCulture, $"FAILURES ({failedCount}):");
 
         var shown = GroupFailures(state.Failures, state.ShowOutput).Take(MaxFailures).ToList();
@@ -1362,6 +1383,53 @@ public sealed partial class DotnetTestFilter(string? rootPath = null) : IContext
         {
             sb.AppendLine(CultureInfo.InvariantCulture, $"+{notShown} more failures");
         }
+    }
+
+    /// <summary>
+    /// One line per failure or group of failures, all of them: <c>  {name} — {message} ({file}:{line})</c>, the
+    /// message and the location left out when the failure has none. The cap's own footer counts what it cuts.
+    /// </summary>
+    /// <param name="sb">Where the lines go.</param>
+    /// <param name="state">The parsed run.</param>
+    /// <param name="failedCount">The number of failed tests.</param>
+    private static void AppendCompactFailures(StringBuilder sb, ParseState state, int failedCount)
+    {
+        sb.AppendLine(CultureInfo.InvariantCulture, $"FAILURES ({failedCount}), one line each:");
+        var allNames = state.Failures.Count <= MaxFailures;
+        foreach (var group in GroupFailures(state.Failures, false))
+        {
+            var f = group.Members[0];
+            var heading = group.Members.Count == 1
+                ? f.TestName
+                : string.Create(CultureInfo.InvariantCulture,
+                    $"{group.Members.Count} failed the same way: {DescribeGroupNames(group, allNames)}");
+            var message = f.PresetMessage is { } preset
+                ? TextHelpers.Truncate(preset, CompactMessageMaxLen)
+                : CompactMessage(f.MessageLines, CompactMessageMaxLen);
+            sb.Append("  ").Append(heading);
+            if (message.Length > 0)
+            {
+                sb.Append(" \u2014 ").Append(message);
+            }
+
+            if (!string.IsNullOrEmpty(f.SourceRef))
+            {
+                sb.Append(" (").Append(CompactLocation(f.SourceRef)).Append(')');
+            }
+
+            sb.AppendLine();
+        }
+    }
+
+    /// <summary>
+    /// A source reference as <c>File.cs:11</c>: what follows its last path separator, with <c>:line </c> as
+    /// <c>:</c>.
+    /// </summary>
+    /// <param name="sourceRef">A reference such as <c>samples/X/File.cs:line 11</c>.</param>
+    private static string CompactLocation(string sourceRef)
+    {
+        var name = sourceRef[(sourceRef.AsSpan().LastIndexOfAny('/', '\\') + 1)..];
+        return name.Replace(":line ", ":", StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -1772,6 +1840,9 @@ public sealed partial class DotnetTestFilter(string? rootPath = null) : IContext
 
         /// <summary>Whether <c>--show-output</c> asked for each failure's captured output.</summary>
         public bool ShowOutput { get; set; }
+
+        /// <summary>Whether the failures are listed one per line, because the cap would cut the full listing.</summary>
+        public bool CompactFailures { get; set; }
 
         /// <summary>Whether <c>--names</c> asked for the passed tests by class.</summary>
         public bool ListNames { get; set; }

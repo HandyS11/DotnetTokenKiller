@@ -3374,6 +3374,103 @@ public class DotnetTestFilterTests
         return Verify(result);
     }
 
+    private static FilterContext Capped(int maxLines) => new() { MaxLines = maxLines };
+
+    private static string ThreeFailures() =>
+        VsTestFailure("MyTests.A", "boom a", 1) + VsTestFailure("MyTests.B", "boom b", 2)
+        + VsTestFailure("MyTests.C", "boom c", 3) + SummaryLine(3);
+
+    [Fact]
+    public void Apply_CapBelowTheFullListing_ListsOneLinePerFailure()
+    {
+        var result = _sut.Apply(ThreeFailures(), 1, Capped(4));
+
+        result.Output.Should().Be("FAILURES (3), one line each:\n  MyTests.A — boom a (Test.cs:1)\n"
+                                  + "  MyTests.B — boom b (Test.cs:2)\n  MyTests.C — boom c (Test.cs:3)\n"
+                                  + "✗ dotnet test: 3 failed, 0 passed (1 project, 0.01s)\n");
+    }
+
+    [Fact]
+    public void Apply_CapTheFullListingFits_IsTheUncappedOutput()
+    {
+        var input = ThreeFailures();
+
+        _sut.Apply(input, 1, Capped(10)).Output.Should().Be(_sut.Apply(input, exitCode: 1));
+        _sut.Apply(input, 1, Capped(9)).Output.Should().StartWith("FAILURES (3), one line each:\n");
+    }
+
+    [Fact]
+    public void Apply_Compact_GroupedFailuresTakeOneLine()
+    {
+        var input = string.Concat(Enumerable.Range(1, 5).Select(i => VsTestFailure($"MyTests.T{i}", "boom")))
+                    + VsTestFailure("MyTests.Z", "other", 9) + SummaryLine(6);
+
+        var lines = _sut.Apply(input, 1, Capped(2)).Output.Split('\n');
+
+        lines[1].Should().Be("  5 failed the same way: MyTests.T1, MyTests.T2, MyTests.T3, MyTests.T4, MyTests.T5"
+                             + " — boom (Test.cs:1)");
+        lines[2].Should().Be("  MyTests.Z — other (Test.cs:9)");
+    }
+
+    [Fact]
+    public void Apply_Compact_FailureWithoutALocation_HasNoParentheses()
+    {
+        var noLocation = string.Concat(Enumerable.Range(1, 3).Select(i =>
+            $"  Failed MyTests.T{i} [1 ms]\n  Error Message:\n   Assert.True() Failure\n\n")) + SummaryLine(3);
+        const string neither = "  Failed MyTests.A [1 ms]\n  Failed MyTests.B [1 ms]\n"
+                               + "Failed!  - Failed: 2, Passed: 0, Skipped: 0, Total: 2, Duration: 10 ms - Tests.dll\n";
+
+        _sut.Apply(noLocation, 1, Capped(3)).Output.Split('\n')[1].Should()
+            .Be("  MyTests.T1 — Assert.True() Failure");
+        var lines = _sut.Apply(neither, 1, Capped(1)).Output.Split('\n');
+        lines[1].Should().Be("  MyTests.A");
+        lines[2].Should().Be("  MyTests.B");
+    }
+
+    [Fact]
+    public void Apply_Compact_CutsTheMessageAt120Characters()
+    {
+        var input = VsTestFailure("MyTests.A", new string('x', 200)) + VsTestFailure("MyTests.B", "other", 2)
+                    + SummaryLine(2);
+
+        _sut.Apply(input, 1, Capped(1)).Output.Split('\n')[1].Should()
+            .Be("  MyTests.A — " + new string('x', 120) + "... (Test.cs:1)");
+    }
+
+    [Fact]
+    public void Apply_Compact_IgnoresShowOutputAndNames()
+    {
+        var input = VsTestFailure("MyTests.A", "a", 1, "same") + VsTestFailure("MyTests.B", "b", 2, "same")
+                    + VsTestFailure("MyTests.C", "c", 3, "same")
+                    + "Failed!  - Failed: 3, Passed: 2, Skipped: 0, Total: 5, Duration: 10 ms - Tests.dll\n";
+        var options = new TestOptions(Names: true, ShowOutput: true);
+
+        var capped = _sut.Apply(input, 1, new FilterContext { MaxLines = 2, Test = options }).Output;
+        var uncapped = _sut.Apply(input, 1, new FilterContext { MaxLines = 0, Test = options }).Output;
+
+        capped.Should().NotContain("output:").And.NotContain("--names");
+        uncapped.Should().Contain("output:").And.Contain("--names");
+    }
+
+    [Fact]
+    public void Apply_TwelveFailuresFixture_CappedAtSix_NamesEveryFailureOnOneLine()
+    {
+        var lines = _sut.Apply(LoadFixture("dotnet_test_twelve_failures.txt"), 1, Capped(6)).Output
+            .TrimEnd('\n').Split('\n');
+
+        lines.Should().HaveCount(14);
+        lines[0].Should().Be("FAILURES (12), one line each:");
+        lines.Skip(1).Take(12).Should().AllSatisfy(l => l.Should().MatchRegex(
+            @"^  SampleApp\.Tests\.MultiFailure\.\S+.* — .+ \(\w+\.cs:\d+\)$"));
+        lines[13].Should().StartWith("✗ dotnet test: 12 failed, 9 passed (1 project, ");
+        lines.Should().Contain(l => l.StartsWith("  SampleApp.Tests.MultiFailure.ExceptionTests.Throws_InvalidOperation",
+                                       StringComparison.Ordinal)
+                                    && l.EndsWith(" — System.InvalidOperationException : Simulated "
+                                                  + "invalid-operation during test (ExceptionTests.cs:11)",
+                                        StringComparison.Ordinal));
+        string.Join('\n', lines).Should().NotContain("\r");
+    }
+
     private static string VsTestFailure(string name, string message, int line = 1, string? output = null) =>
         $"  Failed {name} [1 ms]\n  Error Message:\n   {message}\n  Stack Trace:\n"
         + $"     at {name}() in /path/Test.cs:line {line}\n"
