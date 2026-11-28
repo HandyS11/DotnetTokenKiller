@@ -49,6 +49,32 @@ public class PipeFilterUseCaseTests
     }
 
     [Fact]
+    public async Task RunAsync_WithoutAnExitCode_TellsTheFilterItWasNotGivenAndReturnsZero()
+    {
+        var filter = Substitute.For<IContextualOutputFilter>();
+        filter.Apply(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<FilterContext>()).Returns(new FilterResult("filtered"));
+
+        var exitCode = await Create("raw").RunAsync(filter, "test", null, new OutputOptions());
+
+        exitCode.Should().Be(0);
+        filter.Received(1).Apply("raw", 0, Arg.Is<FilterContext>(c => !c.ExitCodeGiven));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task RunAsync_WithAnExitCode_TellsTheFilterItWasGiven(int given)
+    {
+        var filter = Substitute.For<IContextualOutputFilter>();
+        filter.Apply(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<FilterContext>()).Returns(new FilterResult("filtered"));
+
+        var exitCode = await Create("raw").RunAsync(filter, "test", given, new OutputOptions());
+
+        exitCode.Should().Be(given);
+        filter.Received(1).Apply("raw", given, Arg.Is<FilterContext>(c => c.ExitCodeGiven));
+    }
+
+    [Fact]
     public async Task RunAsync_PassesExitCodeToTheFilterAndReturnsIt()
     {
         _filter.Apply(Arg.Any<string>(), Arg.Any<int>()).Returns("filtered");

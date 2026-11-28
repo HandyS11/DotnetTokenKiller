@@ -81,12 +81,18 @@ internal sealed class PipeCommand(
             return Task.FromResult(ExitCodes.UsageError);
         }
 
+        if (!settings.TryGetExitCode(out var exitCode))
+        {
+            console.MarkupLine("[red]dtk:[/] --exit-code needs a number");
+            return Task.FromResult(ExitCodes.UsageError);
+        }
+
         // Keyed by the canonical name, the same key FilterKeys aliases, so pipe mode can never
         // address a filter that CLI routing cannot (or vice versa).
         var filter = services.GetRequiredKeyedService<IOutputFilter>(match.Name);
 
         return pipeFilter
-            .RunAsync(filter, match.Name, settings.ExitCode, settings.ToOutputOptions(), settings.ToTestOptions(), cancellationToken);
+            .RunAsync(filter, match.Name, exitCode, settings.ToOutputOptions(), settings.ToTestOptions(), cancellationToken);
     }
 
     /// <summary>

@@ -23,16 +23,19 @@ public sealed class PipeFilterUseCase(
     /// <param name="commandSlug">The canonical subcommand name the output came from.</param>
     /// <param name="exitCode">
     /// The exit code of the command that produced the output. A shell pipe cannot supply this, so
-    /// it is passed explicitly by the caller and defaults to success at the CLI boundary.
+    /// the caller passes it explicitly; <see langword="null"/> when it was not given, in which case the filter
+    /// receives 0 and <see cref="FilterContext.ExitCodeGiven"/> is <see langword="false"/>.
     /// </param>
     /// <param name="options">Display flags.</param>
     /// <param name="test">Test display options handed to the filter; none when <see langword="null"/>.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns><paramref name="exitCode"/>, so a CI step wrapping a failed build still fails.</returns>
+    /// <returns>
+    /// <paramref name="exitCode"/> (0 when it was not given), so a CI step wrapping a failed build still fails.
+    /// </returns>
     public async Task<int> RunAsync(
         IOutputFilter filter,
         string commandSlug,
-        int exitCode,
+        int? exitCode,
         OutputOptions options,
         TestOptions? test = null,
         CancellationToken cancellationToken = default)
@@ -97,7 +100,7 @@ public sealed class PipeFilterUseCase(
         var request = new FilteredOutputRequest(
             filter,
             raw,
-            exitCode,
+            exitCode ?? 0,
             commandSlug,
             displayCommandLine,
             RunSource.Pipe,
@@ -110,7 +113,8 @@ public sealed class PipeFilterUseCase(
             {
                 Source = RunSource.Pipe,
                 WorkingDirectory = Environment.CurrentDirectory,
-                Test = test ?? TestOptions.None
+                Test = test ?? TestOptions.None,
+                ExitCodeGiven = exitCode.HasValue
             }
         };
 

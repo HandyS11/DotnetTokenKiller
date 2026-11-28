@@ -24,6 +24,13 @@ public sealed record FilterContext
     /// <summary>The test display options.</summary>
     public TestOptions Test { get; init; } = TestOptions.None;
 
+    /// <summary>
+    /// Whether the exit code a filter receives is the producer's. It is <see langword="false"/> only for piped text
+    /// whose producer's exit code was not passed (<c>dtk pipe</c> without <c>--exit-code</c>); the exit code a filter
+    /// receives is then 0.
+    /// </summary>
+    public bool ExitCodeGiven { get; init; } = true;
+
     /// <summary>The files the run changed, when computed.</summary>
     public FileChangeSet? Changes { get; init; }
 
