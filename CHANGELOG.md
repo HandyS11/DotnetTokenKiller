@@ -47,6 +47,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- `dtk pipe test` on a `2>&1` capture, and `dtk log test --filtered`, showed xUnit's `[xUnit.net …] … [FAIL]` line as a
+  failure's message when it had been written between `Error Message:` and the message; such lines are now skipped
+  inside a failure.
 - `dtk pipe test` without `--exit-code` printed `✓ dotnet test: 9 passed` for a log whose summary said `Failed: 12`,
   and for one in which a project did not compile, because an absent exit code was read as a known 0. It now lists the
   failures or the build errors and ends with `⚠ dotnet test: 12 failed, 9 passed (…)`. A summary that declares failed

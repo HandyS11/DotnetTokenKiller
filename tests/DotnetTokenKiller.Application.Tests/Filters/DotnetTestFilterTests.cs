@@ -3471,6 +3471,57 @@ public class DotnetTestFilterTests
         string.Join('\n', lines).Should().NotContain("\r");
     }
 
+    [Fact]
+    public void Apply_AdapterLineAfterErrorMessage_IsNotTheMessage()
+    {
+        const string adapterOne = "[xUnit.net 00:00:00.19]     MyTests.T2 [FAIL]\n";
+        const string adapterTwo = "[xUnit.net 00:00:00.20]     MyTests.T3 [FAIL]\n";
+        const string summary = "Failed!  - Failed:     1, Passed:     2, Skipped:     0, Total:     3, Duration: 10 ms"
+                               + " - T.dll (net10.0)\n";
+        const string input = "  Failed MyTests.T1 [5 ms]\n  Error Message:\n" + adapterOne + "   boom\n  Stack Trace:\n"
+                    + adapterTwo + "     at MyTests.T1() in /src/Tests.cs:line 7\n" + summary;
+        const string without = "  Failed MyTests.T1 [5 ms]\n  Error Message:\n   boom\n  Stack Trace:\n"
+                      + "     at MyTests.T1() in /src/Tests.cs:line 7\n" + summary;
+
+        var output = _sut.Apply(input, 1);
+
+        output.Should().Be(_sut.Apply(without, 1)).And.Contain("    boom").And.NotContain("xUnit.net");
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(6, false)]
+    [InlineData(0, true)]
+    public void Apply_InterleavedAdapterLines_RenderAsTheWrappedRunDoes(int maxLines, bool showOutput)
+    {
+        var fixture = LoadFixture("dotnet_test_twelve_failures_interleaved.txt");
+        var context = new FilterContext
+        { MaxLines = maxLines, Test = new TestOptions(Names: false, ShowOutput: showOutput) };
+
+        var output = _sut.Apply(fixture, 1, context).Output;
+
+        output.Should().Be(_sut.Apply(AdapterLinesLast(fixture), 1, context).Output).And.NotContain("xUnit.net");
+    }
+
+    [Fact]
+    public void Apply_InterleavedFixture_HasAnAdapterLineRightAfterAnErrorMessage()
+    {
+        var lines = LoadFixture("dotnet_test_twelve_failures_interleaved.txt").Split('\n');
+
+        lines.Zip(lines.Skip(1)).Should().Contain(pair => pair.First == "  Error Message:"
+                                                          && pair.Second.StartsWith("[xUnit.net ",
+                                                              StringComparison.Ordinal));
+    }
+
+    /// <summary>The lines that are not xUnit adapter lines in their order, then the adapter lines in theirs.</summary>
+    /// <param name="text">The output's text.</param>
+    private static string AdapterLinesLast(string text)
+    {
+        var lines = text.Split('\n');
+        return string.Join('\n', lines.Where(l => !l.StartsWith("[xUnit.net ", StringComparison.Ordinal))
+            .Concat(lines.Where(l => l.StartsWith("[xUnit.net ", StringComparison.Ordinal))));
+    }
+
     private static string VsTestFailure(string name, string message, int line = 1, string? output = null) =>
         $"  Failed {name} [1 ms]\n  Error Message:\n   {message}\n  Stack Trace:\n"
         + $"     at {name}() in /path/Test.cs:line {line}\n"

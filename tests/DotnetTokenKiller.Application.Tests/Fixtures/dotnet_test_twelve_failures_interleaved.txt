@@ -1,0 +1,120 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  SampleApp.Tests.MultiFailure -> /test/project/root/samples/SampleApp.Tests.MultiFailure/bin/Debug/net10.0/SampleApp.Tests.MultiFailure.dll
+Test run for /test/project/root/samples/SampleApp.Tests.MultiFailure/bin/Debug/net10.0/SampleApp.Tests.MultiFailure.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.18]     SampleApp.Tests.MultiFailure.ExceptionTests.Throws_InvalidOperation [FAIL]
+[xUnit.net 00:00:00.18]     SampleApp.Tests.MultiFailure.ExceptionTests.Throws_NotImplemented [FAIL]
+[xUnit.net 00:00:00.18]     SampleApp.Tests.MultiFailure.ExceptionTests.Index_Out_Of_Range [FAIL]
+  Failed SampleApp.Tests.MultiFailure.ExceptionTests.Throws_InvalidOperation [1 ms]
+  Error Message:
+   System.InvalidOperationException : Simulated invalid-operation during test
+  Stack Trace:
+     at SampleApp.Tests.MultiFailure.ExceptionTests.Throws_InvalidOperation() in /test/project/root/samples/SampleApp.Tests.MultiFailure/ExceptionTests.cs:line 11
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Failed SampleApp.Tests.MultiFailure.ExceptionTests.Throws_NotImplemented [< 1 ms]
+  Error Message:
+[xUnit.net 00:00:00.19]     SampleApp.Tests.MultiFailure.ExceptionTests.Throws_ArgumentNull [FAIL]
+   System.NotImplementedException : Feature not yet implemented
+[xUnit.net 00:00:00.19]     SampleApp.Tests.MultiFailure.DataDrivenFailures.Square_Matches_Expected(input: 10, expected: 99, shouldPass: True) [FAIL]
+  Stack Trace:
+[xUnit.net 00:00:00.19]     SampleApp.Tests.MultiFailure.DataDrivenFailures.Square_Matches_Expected(input: 5, expected: 24, shouldPass: True) [FAIL]
+     at SampleApp.Tests.MultiFailure.ExceptionTests.Throws_NotImplemented() in /test/project/root/samples/SampleApp.Tests.MultiFailure/ExceptionTests.cs:line 23
+[xUnit.net 00:00:00.19]     SampleApp.Tests.MultiFailure.DataDrivenFailures.String_Length_Matches(input: "", expected: 1) [FAIL]
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+[xUnit.net 00:00:00.20]     SampleApp.Tests.MultiFailure.AssertionFailures.Equality_Mismatch [FAIL]
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Failed SampleApp.Tests.MultiFailure.ExceptionTests.Index_Out_Of_Range [< 1 ms]
+  Error Message:
+   System.ArgumentOutOfRangeException : Index was out of range. Must be non-negative and less than the size of the collection. (Parameter 'index')
+  Stack Trace:
+     at System.Collections.Generic.List`1.get_Item(Int32 index)
+   at SampleApp.Tests.MultiFailure.ExceptionTests.Index_Out_Of_Range() in /test/project/root/samples/SampleApp.Tests.MultiFailure/ExceptionTests.cs:line 30
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Failed SampleApp.Tests.MultiFailure.ExceptionTests.Throws_ArgumentNull [< 1 ms]
+  Error Message:
+   System.ArgumentNullException : Simulated null argument (Parameter 'param')
+  Stack Trace:
+     at SampleApp.Tests.MultiFailure.ExceptionTests.Throws_ArgumentNull() in /test/project/root/samples/SampleApp.Tests.MultiFailure/ExceptionTests.cs:line 17
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Failed SampleApp.Tests.MultiFailure.DataDrivenFailures.Square_Matches_Expected(input: 10, expected: 99, shouldPass: True) [1 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: 99
+Actual:   100
+  Stack Trace:
+     at SampleApp.Tests.MultiFailure.DataDrivenFailures.Square_Matches_Expected(Int32 input, Int32 expected, Boolean shouldPass) in /test/project/root/samples/SampleApp.Tests.MultiFailure/DataDrivenFailures.cs:line 17
+   at InvokeStub_DataDrivenFailures.Square_Matches_Expected(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed SampleApp.Tests.MultiFailure.DataDrivenFailures.Square_Matches_Expected(input: 5, expected: 24, shouldPass: True) [< 1 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: 24
+Actual:   25
+  Stack Trace:
+     at SampleApp.Tests.MultiFailure.DataDrivenFailures.Square_Matches_Expected(Int32 input, Int32 expected, Boolean shouldPass) in /test/project/root/samples/SampleApp.Tests.MultiFailure/DataDrivenFailures.cs:line 17
+   at InvokeStub_DataDrivenFailures.Square_Matches_Expected(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed SampleApp.Tests.MultiFailure.DataDrivenFailures.String_Length_Matches(input: "", expected: 1) [< 1 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: 1
+Actual:   0
+  Stack Trace:
+     at SampleApp.Tests.MultiFailure.DataDrivenFailures.String_Length_Matches(String input, Int32 expected) in /test/project/root/samples/SampleApp.Tests.MultiFailure/DataDrivenFailures.cs:line 27
+   at InvokeStub_DataDrivenFailures.String_Length_Matches(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed SampleApp.Tests.MultiFailure.AssertionFailures.Equality_Mismatch [35 ms]
+  Error Message:
+   Expected actual to be 99 because we want to show a numeric mismatch, but found 42 (difference of -57).
+[xUnit.net 00:00:00.20]     SampleApp.Tests.MultiFailure.AssertionFailures.Collection_Missing_Element [FAIL]
+  Stack Trace:
+[xUnit.net 00:00:00.21]     SampleApp.Tests.MultiFailure.AssertionFailures.Object_Should_Not_Be_Null [FAIL]
+     at FluentAssertions.Numeric.NumericAssertionsBase`3.Be(T expected, String because, Object[] becauseArgs)
+[xUnit.net 00:00:00.21]     SampleApp.Tests.MultiFailure.AssertionFailures.Bool_Expected_True [FAIL]
+   at SampleApp.Tests.MultiFailure.AssertionFailures.Equality_Mismatch() in /test/project/root/samples/SampleApp.Tests.MultiFailure/AssertionFailures.cs:line 13
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+[xUnit.net 00:00:00.21]     SampleApp.Tests.MultiFailure.AssertionFailures.String_Should_Match_But_Doesnt [FAIL]
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Failed SampleApp.Tests.MultiFailure.AssertionFailures.Collection_Missing_Element [7 ms]
+  Error Message:
+   Expected list {"alpha", "beta", "gamma"} to contain "delta" because the collection was expected to include delta.
+  Stack Trace:
+     at FluentAssertions.Collections.GenericCollectionAssertions`3.Contain(T expected, String because, Object[] becauseArgs)
+   at SampleApp.Tests.MultiFailure.AssertionFailures.Collection_Missing_Element() in /test/project/root/samples/SampleApp.Tests.MultiFailure/AssertionFailures.cs:line 27
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Failed SampleApp.Tests.MultiFailure.AssertionFailures.Object_Should_Not_Be_Null [1 ms]
+  Error Message:
+   Expected value not to be <null> because a non-null value was expected.
+  Stack Trace:
+     at FluentAssertions.Primitives.ReferenceTypeAssertions`2.NotBeNull(String because, Object[] becauseArgs)
+   at SampleApp.Tests.MultiFailure.AssertionFailures.Object_Should_Not_Be_Null() in /test/project/root/samples/SampleApp.Tests.MultiFailure/AssertionFailures.cs:line 41
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Failed SampleApp.Tests.MultiFailure.AssertionFailures.Bool_Expected_True [1 ms]
+  Error Message:
+   Expected condition to be True because a true flag was expected, but found False.
+  Stack Trace:
+     at FluentAssertions.Primitives.BooleanAssertions`1.BeTrue(String because, Object[] becauseArgs)
+   at SampleApp.Tests.MultiFailure.AssertionFailures.Bool_Expected_True() in /test/project/root/samples/SampleApp.Tests.MultiFailure/AssertionFailures.cs:line 34
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Failed SampleApp.Tests.MultiFailure.AssertionFailures.String_Should_Match_But_Doesnt [2 ms]
+  Error Message:
+   Expected actual to be a match with the expectation because this demonstrates string diff output, but it differs at index 6:
+         ↓ (actual)
+  "Hello World"
+  "Hello Mars"
+         ↑ (expected)
+  Stack Trace:
+     at FluentAssertions.Primitives.StringAssertions`1.Be(String expected, String because, Object[] becauseArgs)
+   at SampleApp.Tests.MultiFailure.AssertionFailures.String_Should_Match_But_Doesnt() in /test/project/root/samples/SampleApp.Tests.MultiFailure/AssertionFailures.cs:line 20
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+
+Failed!  - Failed:    12, Passed:     9, Skipped:     0, Total:    21, Duration: 53 ms - SampleApp.Tests.MultiFailure.dll (net10.0)
+VSTEST_ARTIFACTS_DIRECTORY environment variable was not found, falling back to a user-private temporary directory. This is most likely caused by an outdated Microsoft.NET.Test.Sdk package reference in the test project.

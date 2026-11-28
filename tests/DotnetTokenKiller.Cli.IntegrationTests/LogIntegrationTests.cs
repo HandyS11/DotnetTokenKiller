@@ -178,6 +178,26 @@ public sealed class LogIntegrationTests
     }
 
     [Fact]
+    public async Task LogFiltered_InterleavedAdapterLines_PrintsCleanMessagesAsync()
+    {
+        var fixture = await File.ReadAllTextAsync(Path.Combine(
+            AppContext.BaseDirectory, "Fixtures", "dotnet_test_twelve_failures_interleaved.txt"));
+        var lines = fixture.Split('\n');
+        var adapterLast = string.Join('\n', lines.Where(l => !l.StartsWith("[xUnit.net ", StringComparison.Ordinal))
+            .Concat(lines.Where(l => l.StartsWith("[xUnit.net ", StringComparison.Ordinal))));
+
+        var saved = IntegrationTestHelper.NewIsolatedDir();
+        await IntegrationTestHelper.RunDtkWithStdinInDirAsync(saved, fixture, "pipe", "test", "--exit-code", "1");
+        var (refiltered, _) = await IntegrationTestHelper.RunDtkInDirAsync(saved, "log", "test", "--filtered");
+
+        var wrapped = IntegrationTestHelper.NewIsolatedDir();
+        var (expected, _) = await IntegrationTestHelper.RunDtkWithStdinInDirAsync(
+            wrapped, adapterLast, "pipe", "test", "--exit-code", "1");
+
+        refiltered.Should().Be(expected).And.NotContain("xUnit.net");
+    }
+
+    [Fact]
     public async Task LogFiltered_WritesNoNewLogAsync()
     {
         var dir = IntegrationTestHelper.NewIsolatedDir();

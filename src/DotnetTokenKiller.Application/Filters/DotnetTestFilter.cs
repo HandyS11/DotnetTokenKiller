@@ -525,6 +525,7 @@ public sealed partial class DotnetTestFilter(string? rootPath = null) : IContext
         i++;
 
         // Skip "Error Message:" label
+        i = SkipAdapterLines(lines, i);
         if (i < lines.Length && ErrorMessageLabelPattern().IsMatch(lines[i].TrimEnd('\r')))
         {
             i++;
@@ -534,6 +535,7 @@ public sealed partial class DotnetTestFilter(string? rootPath = null) : IContext
         i = afterMsg;
 
         // Skip "Stack Trace:" label
+        i = SkipAdapterLines(lines, i);
         if (i < lines.Length && StackTraceLabelPattern().IsMatch(lines[i].TrimEnd('\r')))
         {
             i++;
@@ -653,6 +655,11 @@ public sealed partial class DotnetTestFilter(string? rootPath = null) : IContext
         for (var i = from; i < to; i++)
         {
             var line = lines[i].TrimEnd('\r');
+            if (IsXunitAdapterLine(line))
+            {
+                continue;
+            }
+
             if (!inOutput)
             {
                 inOutput = StandardOutputLabelPattern().IsMatch(line);
@@ -666,12 +673,39 @@ public sealed partial class DotnetTestFilter(string? rootPath = null) : IContext
         return output;
     }
 
+    /// <summary>
+    /// Whether <paramref name="line"/> is one of the xUnit adapter's lines (<c>[xUnit.net 00:00:00.19]     Name [FAIL]</c>),
+    /// which it writes to stderr: in a log that holds both streams in arrival order, one can land anywhere in a
+    /// failure block, where it is none of the failure's message, stack trace or output.
+    /// </summary>
+    /// <param name="line">One line of output, without its carriage return.</param>
+    private static bool IsXunitAdapterLine(string line) => XunitAdapterLinePattern().IsMatch(line);
+
+    /// <summary>The index of the first line from <paramref name="i"/> that is not an xUnit adapter line.</summary>
+    /// <param name="lines">The output's lines.</param>
+    /// <param name="i">The index to start at.</param>
+    private static int SkipAdapterLines(string[] lines, int i)
+    {
+        while (i < lines.Length && IsXunitAdapterLine(lines[i].TrimEnd('\r')))
+        {
+            i++;
+        }
+
+        return i;
+    }
+
     private static (List<string> Lines, int NextIndex) CollectMessageLines(string[] lines, int i)
     {
         var msgLines = new List<string>();
         while (i < lines.Length)
         {
             var current = lines[i].TrimEnd('\r');
+            if (IsXunitAdapterLine(current))
+            {
+                i++;
+                continue;
+            }
+
             if (StackTraceLabelPattern().IsMatch(current) || StandardOutputLabelPattern().IsMatch(current)
                                                           || EndsVsTestFailure(current))
             {
@@ -714,6 +748,11 @@ public sealed partial class DotnetTestFilter(string? rootPath = null) : IContext
         for (var i = from; i < to; i++)
         {
             var line = lines[i].TrimEnd('\r');
+            if (IsXunitAdapterLine(line))
+            {
+                continue;
+            }
+
             if (!inStandardOutput)
             {
                 inStandardOutput = StandardOutputLabelPattern().IsMatch(line);
@@ -743,6 +782,12 @@ public sealed partial class DotnetTestFilter(string? rootPath = null) : IContext
         while (i < lines.Length)
         {
             var current = lines[i].TrimEnd('\r');
+            if (IsXunitAdapterLine(current))
+            {
+                i++;
+                continue;
+            }
+
             if (EndsVsTestFailure(current))
             {
                 break;
@@ -1778,6 +1823,10 @@ public sealed partial class DotnetTestFilter(string? rootPath = null) : IContext
     // Any stack frame line, with or without a source file: "    at Class.Method()".
     [GeneratedRegex(@"^\s+at\s+\S")]
     private static partial Regex StackFrameLinePattern();
+
+    // "[xUnit.net 00:00:00.19]     Name [FAIL]"
+    [GeneratedRegex(@"^\[xUnit\.net \d{2}:\d{2}:\d{2}\.\d+\]")]
+    private static partial Regex XunitAdapterLinePattern();
 
     // "  Error Message:"
     [GeneratedRegex(@"^\s+Error Message:\s*$")]
