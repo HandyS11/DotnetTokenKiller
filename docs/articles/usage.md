@@ -396,7 +396,10 @@ dtk log --index 3        # the 3rd newest
 dtk log --lines 300      # a wider window
 dtk log --full           # everything
 dtk log --all            # include other projects
+dtk log test --filtered  # the saved run, filtered again with its own exit code
 ```
+
+`--filtered` prints the selected log through the filter of the command it recorded, as that run would have printed it without a cap, and writes no new log. It takes `--index` and `--all`, and three of the run's options: `--max-lines`, and `--names` and `--show-output` for a test log; `--list`, `--full` and `--lines` are errors with it, and so are those three options without it. A log with no header or no exit code, or whose command has no filter, is refused.
 
 Logs are written by the tee feature, which defaults to `tee.mode = Failures`: the latest run of each kind (build, test, …) in each project is always saved, so `dtk log` never shows an older run as the latest, and older runs are kept only when they failed with at least 500 bytes of output. Use `dtk config set tee.mode Always` to keep older passing runs too. Logs written by dtk 0.6.0 or earlier carry no project metadata and appear only under `--all`.
 

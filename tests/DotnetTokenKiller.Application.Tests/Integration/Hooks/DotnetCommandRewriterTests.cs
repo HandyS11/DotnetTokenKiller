@@ -75,6 +75,7 @@ public sealed class DotnetCommandRewriterTests
     [Theory]
     [InlineData("DTK_RAW=1 dtk dotnet test | tail -5")]
     [InlineData("dtk log test | tail -5")]
+    [InlineData("dtk log test --filtered | tail -5")]
     [InlineData("dtk pipe test < x.log | tail -5")]
     [InlineData("echo dtk dotnet test | tail -5")]
     [InlineData("dtk dotnet test | tail -f")]

@@ -1,12 +1,16 @@
+using DotnetTokenKiller.Application.Filters;
 using DotnetTokenKiller.Application.UseCases;
 using DotnetTokenKiller.Cli.Commands;
 using DotnetTokenKiller.Cli.Commands.Settings;
 using DotnetTokenKiller.Cli.Infrastructure;
 using DotnetTokenKiller.Cli.IntegrationTests.Helpers;
+using DotnetTokenKiller.Domain;
 using DotnetTokenKiller.Domain.Configuration;
+using DotnetTokenKiller.Domain.Filters;
 using DotnetTokenKiller.Domain.Tee;
 using DotnetTokenKiller.Domain.Tracking;
 using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
 using Spectre.Console.Testing;
 using Xunit;
 
@@ -50,7 +54,8 @@ public sealed class LogCommandTests
 
     private static (LogCommand command, TestConsole console, StringWriter writer) Create(
         ITeeLogStore store,
-        TeeMode teeMode = TeeMode.Failures)
+        TeeMode teeMode = TeeMode.Failures,
+        params (string Key, IOutputFilter Filter)[] filters)
     {
         var console = new TestConsole();
 
@@ -61,8 +66,21 @@ public sealed class LogCommandTests
         var writer = new StringWriter();
         var config = new FakeConfigProvider(
             DtkConfig.Default with { Tee = new TeeConfig(teeMode) });
+        var collection = new ServiceCollection();
+        foreach (var (key, filter) in filters)
+        {
+            collection.AddKeyedSingleton(key, filter);
+        }
+
+        var refilter = new LogRefilterUseCase(new FilteredOutputPipeline(new StubTracker(), writer, config));
         var command = new LogCommand(
-            new LogViewUseCase(store), config, console, writer, new FakeWorkingDirectory(Cwd));
+            new LogViewUseCase(store),
+            refilter,
+            collection.BuildServiceProvider(),
+            config,
+            console,
+            writer,
+            new FakeWorkingDirectory(Cwd));
         return (command, console, writer);
     }
 
@@ -471,5 +489,253 @@ public sealed class LogCommandTests
 
         exitCode.Should().Be(0);
         writer.ToString().Should().NotContain("output was truncated");
+    }
+
+    private sealed class StubTracker : ITracker
+    {
+        public Task RecordAsync(CommandRecord record, CancellationToken cancellationToken = default)
+        {
+            return Task.CompletedTask;
+        }
+
+        public Task WarmUpAsync(CancellationToken cancellationToken = default)
+        {
+            return Task.CompletedTask;
+        }
+
+        public Task<GainSummary> GetSummaryAsync(int days, string? projectPath,
+            string? commandFilter = null, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new GainSummary(0, 0, 0, 0, 0.0,
+                new Dictionary<string, CommandGainDetail>(StringComparer.Ordinal)));
+        }
+
+        public Task<IReadOnlyList<CommandRecord>> GetHistoryAsync(int days, string? projectPath,
+            string? commandFilter = null, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<IReadOnlyList<CommandRecord>>([]);
+        }
+
+        public Task CleanupAsync(int retentionDays, CancellationToken cancellationToken = default)
+        {
+            return Task.CompletedTask;
+        }
+
+        public Task ResetAsync(CancellationToken cancellationToken = default)
+        {
+            return Task.CompletedTask;
+        }
+
+        public Task<CoverageSummary> GetCoverageAsync(int days, string? projectPath,
+            string? commandFilter = null, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new CoverageSummary([], 0, 0));
+        }
+    }
+
+    private const string Summary =
+        "Failed!  - Failed: 2, Passed: 0, Skipped: 0, Total: 2, Duration: 10 ms - Tests.dll";
+
+    private static string Failure(string name, int line) =>
+        $"  Failed {name} [1 ms]\n  Error Message:\n   boom\n  Stack Trace:\n"
+        + $"     at {name}() in /src/Tests.cs:line {line}\n\n";
+
+    private static string TestBody(string first = "MyTests.A", string second = "MyTests.B") =>
+        Failure(first, 1) + Failure(second, 2) + Summary + "\n";
+
+    private static DotnetTestFilter TestFilter() => new(Cwd);
+
+    private static (string Key, IOutputFilter Filter) Keyed(string key, IOutputFilter filter) => (key, filter);
+
+    [Fact]
+    public async Task Run_Filtered_PrintsTheSavedRunThroughItsFilter()
+    {
+        var entry = Entry(5, "test");
+        var (command, _, writer) = Create(
+            new FakeStore(new Dictionary<string, string> { [entry.FilePath] = TestBody() }, entry),
+            TeeMode.Failures,
+            Keyed(DotnetSubcommands.Test, TestFilter()));
+
+        var exitCode = await command.RunAsync(new LogCommandSettings { Filtered = true }, CancellationToken.None);
+
+        exitCode.Should().Be(0);
+        var output = writer.ToString();
+        output.Should().Contain("FAILURES (2):");
+        output.Should().EndWith("dotnet test: 2 failed, 0 passed (1 project, 0.01s)\n");
+        output.Should().NotContain("showing last");
+    }
+
+    [Fact]
+    public async Task Run_Filtered_HonoursIndex()
+    {
+        var older = Entry(5, "test");
+        var newer = Entry(9, "test");
+        var (command, _, writer) = Create(
+            new FakeStore(
+                new Dictionary<string, string>
+                {
+                    [older.FilePath] = TestBody("Old.A", "Old.B"),
+                    [newer.FilePath] = TestBody("New.A", "New.B")
+                },
+                older,
+                newer),
+            TeeMode.Failures,
+            Keyed(DotnetSubcommands.Test, TestFilter()));
+
+        await command.RunAsync(new LogCommandSettings { Filtered = true, Index = 2 }, CancellationToken.None);
+
+        writer.ToString().Should().Contain("Old.A").And.NotContain("New.A");
+    }
+
+    [Fact]
+    public async Task Run_Filtered_PassesShowOutputToTheTestFilter()
+    {
+        var entry = Entry(5, "test");
+        const string body = "  Failed MyTests.A [1 ms]\n  Error Message:\n   boom\n  Stack Trace:\n"
+            + "     at MyTests.A() in /src/Tests.cs:line 1\n  Standard Output Messages:\n hello\n\n"
+            + "Failed!  - Failed: 1, Passed: 0, Skipped: 0, Total: 1, Duration: 10 ms - Tests.dll\n";
+        var (command, _, writer) = Create(
+            new FakeStore(new Dictionary<string, string> { [entry.FilePath] = body }, entry),
+            TeeMode.Failures,
+            Keyed(DotnetSubcommands.Test, TestFilter()));
+
+        await command.RunAsync(
+            new LogCommandSettings { Filtered = true, ShowOutput = true }, CancellationToken.None);
+
+        writer.ToString().Should().Contain("output:");
+    }
+
+    [Fact]
+    public async Task Run_Filtered_Ef_UsesTheSavedVerb()
+    {
+        var entry = new TeeLogEntry(
+            "/tee/5_ef-migrations.log",
+            new TeeLogHeader("dotnet ef migrations list", Cwd, 0, RunSource.Run, At(5)),
+            2048,
+            At(5),
+            "ef migrations");
+        var (command, _, writer) = Create(
+            new FakeStore(
+                new Dictionary<string, string> { [entry.FilePath] = "20260101000000_Init\n" }, entry),
+            TeeMode.Failures,
+            Keyed(DotnetSubcommands.EfMigrations, new DotnetEfFilter(Cwd)));
+
+        var exitCode = await command.RunAsync(new LogCommandSettings { Filtered = true }, CancellationToken.None);
+
+        exitCode.Should().Be(0);
+        writer.ToString().TrimEnd('\n').Split('\n')[^1].Should().Contain("dotnet ef migrations list:");
+    }
+
+    [Theory]
+    [InlineData("--list")]
+    [InlineData("--full")]
+    [InlineData("--lines")]
+    public async Task Run_Filtered_RejectsOptionsOfTheRawView(string option)
+    {
+        var settings = option switch
+        {
+            "--list" => new LogCommandSettings { Filtered = true, List = true },
+            "--full" => new LogCommandSettings { Filtered = true, Full = true },
+            _ => new LogCommandSettings { Filtered = true, Lines = 10 }
+        };
+        var entry = Entry(5, "test");
+        var (command, console, writer) = Create(
+            new FakeStore(new Dictionary<string, string> { [entry.FilePath] = TestBody() }, entry),
+            TeeMode.Failures,
+            Keyed(DotnetSubcommands.Test, TestFilter()));
+
+        var exitCode = await command.RunAsync(settings, CancellationToken.None);
+
+        exitCode.Should().Be(1);
+        console.Output.Should().Contain($"--filtered cannot be combined with {option}");
+        writer.ToString().Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("--max-lines")]
+    [InlineData("--names")]
+    [InlineData("--show-output")]
+    public async Task Run_FilteredOnlyOptionsWithoutFiltered_AreUsageErrors(string option)
+    {
+        var settings = option switch
+        {
+            "--max-lines" => new LogCommandSettings { MaxLines = 5 },
+            "--names" => new LogCommandSettings { Names = true },
+            _ => new LogCommandSettings { ShowOutput = true }
+        };
+        var (command, console, writer) = Create(new FakeStore([]));
+
+        var exitCode = await command.RunAsync(settings, CancellationToken.None);
+
+        exitCode.Should().Be(1);
+        console.Output.Should().Contain($"{option} applies only with --filtered");
+        writer.ToString().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Run_Filtered_TestOptionOnABuildLog_IsAUsageError()
+    {
+        var entry = Entry(5, "build");
+        var (command, console, writer) = Create(
+            new FakeStore(new Dictionary<string, string> { [entry.FilePath] = "x\n" }, entry),
+            TeeMode.Failures,
+            Keyed(DotnetSubcommands.Build, new DotnetBuildFilter(Cwd)));
+
+        var exitCode = await command.RunAsync(
+            new LogCommandSettings { Filtered = true, Names = true }, CancellationToken.None);
+
+        exitCode.Should().Be(1);
+        console.Output.Should().Contain("dtk log test --filtered");
+        writer.ToString().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Run_Filtered_ALogOfAnUnfilteredSubcommand_IsAUsageErrorNamingDtkLog()
+    {
+        var entry = new TeeLogEntry(
+            "/tee/5_msbuild.log",
+            new TeeLogHeader("dotnet msbuild App.csproj", Cwd, 0, RunSource.Run, At(5)),
+            2048,
+            At(5),
+            "msbuild");
+        var (command, console, _) = Create(
+            new FakeStore(new Dictionary<string, string> { [entry.FilePath] = "x\n" }, entry));
+
+        var exitCode = await command.RunAsync(new LogCommandSettings { Filtered = true }, CancellationToken.None);
+
+        exitCode.Should().Be(1);
+        console.Output.Should().Contain("No filter for:").And.Contain("dtk log");
+    }
+
+    [Fact]
+    public async Task Run_Filtered_RefusesAnUnfinishedRun()
+    {
+        var entry = IncompleteEntry(5, "test", "dotnet test");
+        var (command, console, _) = Create(
+            new FakeStore(new Dictionary<string, string> { [entry.FilePath] = "x\n" }, entry),
+            TeeMode.Failures,
+            Keyed(DotnetSubcommands.Test, TestFilter()));
+
+        var exitCode = await command.RunAsync(new LogCommandSettings { Filtered = true }, CancellationToken.None);
+
+        exitCode.Should().Be(1);
+        console.Output.Should().Contain("did not finish");
+    }
+
+    [Fact]
+    public async Task Run_Filtered_RefusesALegacyLogWithoutAHeader()
+    {
+        var entry = Entry(5, "build", cwd: null);
+        var (command, console, writer) = Create(
+            new FakeStore(new Dictionary<string, string> { [entry.FilePath] = "x\n" }, entry),
+            TeeMode.Failures,
+            Keyed(DotnetSubcommands.Build, new DotnetBuildFilter(Cwd)));
+
+        var exitCode = await command.RunAsync(
+            new LogCommandSettings { Filtered = true, All = true }, CancellationToken.None);
+
+        exitCode.Should().Be(1);
+        console.Output.Should().Contain("no header");
+        writer.ToString().Should().BeEmpty();
     }
 }
