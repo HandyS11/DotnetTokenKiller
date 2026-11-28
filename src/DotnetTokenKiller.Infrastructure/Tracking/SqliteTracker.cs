@@ -194,6 +194,15 @@ public sealed class SqliteTracker(
         string? commandFilter = null,
         CancellationToken cancellationToken = default)
     {
+        var where = $"""
+                     WHERE timestamp >= @since
+                       AND (@path IS NULL OR project_path = @path)
+                       AND (@cmd IS NULL OR command = @cmd)
+                       AND outcome IN ({CountedInSavingsSqlList})
+                     """;
+
+        // One command text, three statements: the grouped sums and both medians read the same rows. A median is the
+        // value at zero-based index count / 2 of the ascending order; an empty set yields no row.
         var sql = $"""
                    SELECT command, success,
                           COUNT(*) as run_count,
@@ -201,14 +210,19 @@ public sealed class SqliteTracker(
                           SUM(output_tokens) as total_output,
                           SUM(saved_tokens) as total_saved,
                           AVG(savings_percentage) as avg_pct,
-                          SUM(execution_time_ms) as total_ms
+                          SUM(execution_time_ms) as total_ms,
+                          SUM(COALESCE(baseline_tokens, MIN(input_tokens, {ReadBaseline.ReaderLimitTokens}))) as total_baseline,
+                          SUM(baseline_tokens IS NULL) as estimated_runs
                    FROM commands
-                   WHERE timestamp >= @since
-                     AND (@path IS NULL OR project_path = @path)
-                     AND (@cmd IS NULL OR command = @cmd)
-                     AND outcome IN ({CountedInSavingsSqlList})
+                   {where}
                    GROUP BY command, success
-                   ORDER BY command, success DESC
+                   ORDER BY command, success DESC;
+                   SELECT input_tokens FROM commands
+                   {where}
+                   ORDER BY input_tokens LIMIT 1 OFFSET (SELECT COUNT(*) FROM commands {where}) / 2;
+                   SELECT output_tokens FROM commands
+                   {where}
+                   ORDER BY output_tokens LIMIT 1 OFFSET (SELECT COUNT(*) FROM commands {where}) / 2;
                    """;
 
         return QueryReader.ExecuteWithFilterAsync(

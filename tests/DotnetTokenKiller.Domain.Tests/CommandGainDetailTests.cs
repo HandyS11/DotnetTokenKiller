@@ -47,4 +47,23 @@ public class CommandGainDetailTests
         detail.SuccessDetail.Should().Be(successDetail);
         detail.FailureDetail.Should().Be(failureDetail);
     }
+
+    [Fact]
+    public void CommandGainDetail_ReadSavedTokens_IsBaselineMinusOutput()
+    {
+        var detail = new CommandGainDetail(1, 5000, 400, 4600, 92.0) { TotalBaselineTokens = 1600 };
+
+        detail.ReadSavedTokens.Should().Be(1200);
+        detail.ReadSavingsPercentage.Should().Be(75.0);
+    }
+
+    [Fact]
+    public void CommandGainDetail_ReadSavingsPercentage_IsNullForALossOrNoBaseline()
+    {
+        var none = new CommandGainDetail(0, 0, 0, 0, 0.0);
+        var loss = new CommandGainDetail(1, 100, 400, 0, 0.0) { TotalBaselineTokens = 300 };
+
+        none.ReadSavingsPercentage.Should().BeNull();
+        loss.ReadSavingsPercentage.Should().BeNull();
+    }
 }

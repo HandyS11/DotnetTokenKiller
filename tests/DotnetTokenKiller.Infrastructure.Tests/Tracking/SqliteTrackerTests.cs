@@ -496,6 +496,120 @@ public class SqliteTrackerTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task GetSummaryAsync_SumsRecordedBaselinesAsync()
+    {
+        await _sut.RecordAsync(MakeRecord(inputTokens: 900, outputTokens: 50, baselineTokens: 100));
+        await _sut.RecordAsync(MakeRecord(inputTokens: 900, outputTokens: 50, baselineTokens: 300));
+
+        var summary = await _sut.GetSummaryAsync(30, null);
+
+        summary.TotalBaselineTokens.Should().Be(400);
+        summary.ReadSavedTokens.Should().Be(300);
+        summary.EstimatedBaselineRuns.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task GetSummaryAsync_RowsWithoutBaseline_AreEstimatedAtTheReaderLimitAsync()
+    {
+        await _sut.RecordAsync(MakeRecord(inputTokens: 500));
+        await _sut.RecordAsync(MakeRecord(inputTokens: 20000));
+
+        var summary = await _sut.GetSummaryAsync(30, null);
+
+        summary.TotalBaselineTokens.Should().Be(8500);
+        summary.EstimatedBaselineRuns.Should().Be(2);
+        summary.TotalInputTokens.Should().Be(20500);
+    }
+
+    [Fact]
+    public async Task GetSummaryAsync_MixedRows_CountsOnlyTheUnrecordedAsEstimatedAsync()
+    {
+        await _sut.RecordAsync(MakeRecord(inputTokens: 500, baselineTokens: 200));
+        await _sut.RecordAsync(MakeRecord(inputTokens: 500));
+
+        var summary = await _sut.GetSummaryAsync(30, null);
+
+        summary.EstimatedBaselineRuns.Should().Be(1);
+        summary.TotalBaselineTokens.Should().Be(700);
+    }
+
+    [Fact]
+    public async Task GetSummaryAsync_CommandDetails_CarryTheirBaselineAsync()
+    {
+        await _sut.RecordAsync(MakeRecord("test", inputTokens: 900, success: true, baselineTokens: 100));
+        await _sut.RecordAsync(MakeRecord("test", inputTokens: 900, success: false, baselineTokens: 300));
+
+        var summary = await _sut.GetSummaryAsync(30, null);
+
+        var detail = summary.CommandDetails["test"];
+        detail.SuccessDetail!.TotalBaselineTokens.Should().Be(100);
+        detail.FailureDetail!.TotalBaselineTokens.Should().Be(300);
+        detail.TotalBaselineTokens.Should().Be(400);
+    }
+
+    [Fact]
+    public async Task GetSummaryAsync_Median_IsTheUpperMiddleOfEachColumnAsync()
+    {
+        int[] inputs = [10, 300, 20, 4000];
+        int[] outputs = [11, 5, 9, 7];
+        for (var i = 0; i < inputs.Length; i++)
+        {
+            await _sut.RecordAsync(MakeRecord(inputTokens: inputs[i], outputTokens: outputs[i]));
+        }
+
+        var even = await _sut.GetSummaryAsync(30, null);
+
+        even.MedianInputTokens.Should().Be(300);
+        even.MedianOutputTokens.Should().Be(9);
+
+        await _sut.RecordAsync(MakeRecord(inputTokens: 1, outputTokens: 1));
+
+        var odd = await _sut.GetSummaryAsync(30, null);
+
+        odd.MedianInputTokens.Should().Be(20);
+        odd.MedianOutputTokens.Should().Be(7);
+    }
+
+    [Fact]
+    public async Task GetSummaryAsync_Median_CountsOnlyTheRowsTheSummaryCountsAsync()
+    {
+        await _sut.RecordAsync(MakeRecord(inputTokens: 10, outputTokens: 1));
+        await _sut.RecordAsync(MakeRecord(inputTokens: 30, outputTokens: 3));
+        await _sut.RecordAsync(MakeRecord(inputTokens: 99999, outputTokens: 99999, outcome: RunOutcome.PassthroughMeasured));
+        await _sut.RecordAsync(MakeRecord(projectPath: "/other", inputTokens: 99999, outputTokens: 99999));
+        await _sut.RecordAsync(MakeRecord("test", inputTokens: 99999, outputTokens: 99999));
+
+        var summary = await _sut.GetSummaryAsync(30, "/proj", "build");
+
+        summary.MedianInputTokens.Should().Be(30);
+        summary.MedianOutputTokens.Should().Be(3);
+    }
+
+    [Fact]
+    public async Task GetSummaryAsync_EmptyDatabase_HasZeroMediansAndNoEstimateAsync()
+    {
+        var summary = await _sut.GetSummaryAsync(30, null);
+
+        summary.TotalBaselineTokens.Should().Be(0);
+        summary.EstimatedBaselineRuns.Should().Be(0);
+        summary.MedianInputTokens.Should().Be(0);
+        summary.MedianOutputTokens.Should().Be(0);
+        summary.ReadSavingsPercentage.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task GetSummaryAsync_RawTotals_KeepTheirMeaningAsync()
+    {
+        await _sut.RecordAsync(MakeRecord(inputTokens: 1000, outputTokens: 150, savedTokens: 850, baselineTokens: 200));
+        await _sut.RecordAsync(MakeRecord(inputTokens: 3000, outputTokens: 100, savedTokens: 2900, baselineTokens: 400));
+
+        var summary = await _sut.GetSummaryAsync(30, null);
+
+        summary.TotalSavedTokens.Should().Be(3750);
+        summary.AverageSavingsPercentage.Should().BeApproximately(3750.0 / 4000 * 100.0, 1e-9);
+    }
+
+    [Fact]
     public void EnsureDataDirectory_EmptyDataSource_ReturnsEarlyWithoutThrowing()
     {
         // Covers string.IsNullOrWhiteSpace(csb.DataSource) true branch (lines 33-35) via reflection
