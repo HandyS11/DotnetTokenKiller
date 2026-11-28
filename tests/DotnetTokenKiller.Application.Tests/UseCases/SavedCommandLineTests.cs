@@ -19,7 +19,7 @@ public class SavedCommandLineTests
 
         parsed.Should().BeTrue();
         command.Slug.Should().Be(slug);
-        command.Arguments.Should().Equal(arguments?.Length is null or 0 ? [] : arguments.Split('|'));
+        command.Arguments.Should().Equal(string.IsNullOrEmpty(arguments) ? [] : arguments.Split('|'));
     }
 
     [Fact]

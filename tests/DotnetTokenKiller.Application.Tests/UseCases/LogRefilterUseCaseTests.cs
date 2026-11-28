@@ -115,6 +115,7 @@ public sealed class LogRefilterUseCaseTests : IDisposable
             TestOptions.None);
 
         filter.ReceivedContext!.ExitCodeGiven.Should().Be(expected);
+        filter.ReceivedExitCode.Should().Be(exitCode);
     }
 
     [Fact]
@@ -147,6 +148,18 @@ public sealed class LogRefilterUseCaseTests : IDisposable
     {
         var act = () => Create().RunAsync(new RecordingFilter(), TestCommand, View("x", exitCode: null),
             new OutputOptions(), TestOptions.None);
+
+        await act.Should().ThrowAsync<ArgumentException>();
+    }
+
+    [Fact]
+    public async Task RunAsync_LogWithoutAHeader_Throws()
+    {
+        var entry = new TeeLogEntry("/logs/x.log", null, 1, DateTimeOffset.UtcNow, "test");
+        var view = new LogView(entry, "x", 1, 1);
+
+        var act = () => Create().RunAsync(new RecordingFilter(), TestCommand, view, new OutputOptions(),
+            TestOptions.None);
 
         await act.Should().ThrowAsync<ArgumentException>();
     }

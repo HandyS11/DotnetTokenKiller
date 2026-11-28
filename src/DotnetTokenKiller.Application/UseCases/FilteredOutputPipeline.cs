@@ -140,8 +140,8 @@ public sealed class FilteredOutputPipeline(
             outcome = RunOutcome.Filtered;
         }
 
-        // Capped before the --tee warning and the hint go in, so neither is ever counted or cut: tail, footer,
-        // warning, hint, status.
+        // Capped before the --tee warning and the hint go in, so neither is ever counted or cut: body, cap footer,
+        // notes, --tee warning, log hint, status.
         filtered = OutputCap.Truncate(filtered, options.MaxLines, footerTarget);
         foreach (var note in request.Notes)
         {
