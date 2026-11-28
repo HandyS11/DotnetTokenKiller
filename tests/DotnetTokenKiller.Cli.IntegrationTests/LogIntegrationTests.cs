@@ -158,7 +158,7 @@ public sealed class LogIntegrationTests
     public async Task LogFiltered_PrintsWhatTheRunPrintedWithoutACapAsync()
     {
         var capped = IntegrationTestHelper.NewIsolatedDir();
-        await IntegrationTestHelper.RunDtkWithStdinInDirAsync(
+        var (cappedRun, _) = await IntegrationTestHelper.RunDtkWithStdinInDirAsync(
             capped, TwelveFailures(), "pipe", "test", "--exit-code", "1", "--max-lines", "6");
         var (refiltered, refilteredExit) = await IntegrationTestHelper.RunDtkInDirAsync(
             capped, "log", "test", "--filtered");
@@ -167,6 +167,11 @@ public sealed class LogIntegrationTests
         var (direct, _) = await IntegrationTestHelper.RunDtkWithStdinInDirAsync(
             uncapped, TwelveFailures(), "pipe", "test", "--exit-code", "1");
 
+        var cappedLines = cappedRun.Split('\n');
+        cappedLines[0].Should().Be("FAILURES (12), one line each:");
+        cappedLines.Skip(1).Take(5).Should().Equal(
+            Enumerable.Range(1, 5).Select(i => $"  MyTests.T{i} — boom {i} (Tests.cs:{i})"));
+        cappedLines[6].Should().Be("… 7 more lines (dtk log test --filtered)");
         refilteredExit.Should().Be(0);
         refiltered.Should().Be(direct);
         refiltered.TrimEnd('\n').Should().EndWith("dotnet test: 12 failed, 9 passed (1 project, 0.05s)");

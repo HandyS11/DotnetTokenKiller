@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using DotnetTokenKiller.Application.Helpers;
+using DotnetTokenKiller.Domain;
 using DotnetTokenKiller.Domain.Configuration;
 using DotnetTokenKiller.Domain.Execution;
 using DotnetTokenKiller.Domain.Filters;
@@ -117,8 +118,6 @@ public sealed class FilteredOutputPipeline(
         var logHint = await FinalizeTeeAsync(session, exitCode, cancellationToken).ConfigureAwait(false);
 
         var shownLogHint = options.ShowLogHint ? logHint : null;
-        var footerTarget = logHint is null ? "rerun without --max-lines" : "dtk log";
-
         // A filtered run never prints nothing, whatever the exit code, and the last line of every
         // filtered run is its single status line. A faulted filter is checked first: its raw text is
         // shown whole (not cut to a tail) and the run is FilterFaulted even when that text is empty.
@@ -142,6 +141,7 @@ public sealed class FilteredOutputPipeline(
 
         // Capped before the --tee warning and the hint go in, so neither is ever counted or cut: body, cap footer,
         // notes, --tee warning, log hint, status.
+        var footerTarget = CapFooterTarget(request, outcome, logHint);
         filtered = OutputCap.Truncate(filtered, options.MaxLines, footerTarget);
         foreach (var note in request.Notes)
         {
@@ -178,6 +178,27 @@ public sealed class FilteredOutputPipeline(
             .ConfigureAwait(false);
 
         return exitCode;
+    }
+
+    /// <summary>
+    /// What the cap's footer points to: <c>dtk log &lt;slug&gt; --filtered</c> when the cut text can be printed again
+    /// from the saved log, plain <c>dtk log</c> when only the raw output is useful (a fallback or faulted filter, or a
+    /// filter that needs more than its text), and a rerun when no log was kept.
+    /// </summary>
+    /// <param name="request">The run; its slug names the log and <see cref="FilteredOutputRequest.FromSavedLog"/> says the text came from one.</param>
+    /// <param name="outcome">How the output was produced.</param>
+    /// <param name="logHint">The hint of the log kept for this run, or <see langword="null"/> when none was.</param>
+    /// <returns>The text between the footer's parentheses.</returns>
+    private static string CapFooterTarget(FilteredOutputRequest request, RunOutcome outcome, string? logHint)
+    {
+        if (logHint is null && !request.FromSavedLog)
+        {
+            return "rerun without --max-lines";
+        }
+
+        return outcome == RunOutcome.Filtered && !DotnetSubcommands.NotRefilterableFromLog.Contains(request.CommandSlug)
+            ? $"dtk log {request.CommandSlug} --filtered"
+            : "dtk log";
     }
 
     /// <summary>

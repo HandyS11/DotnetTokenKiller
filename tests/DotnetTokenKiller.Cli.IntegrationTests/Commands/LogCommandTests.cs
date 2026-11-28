@@ -673,6 +673,56 @@ public sealed class LogCommandTests
     }
 
     [Fact]
+    public async Task Run_Filtered_NegativeMaxLines_IsAUsageError()
+    {
+        var entry = Entry(5, "test");
+        var (command, console, writer) = Create(
+            new FakeStore(new Dictionary<string, string> { [entry.FilePath] = TestBody() }, entry),
+            TeeMode.Failures,
+            Keyed(DotnetSubcommands.Test, TestFilter()));
+
+        var exitCode = await command.RunAsync(
+            new LogCommandSettings { Filtered = true, MaxLines = -1 }, CancellationToken.None);
+
+        exitCode.Should().Be(1);
+        console.Output.Should().Contain("--max-lines must be 0 or more");
+        writer.ToString().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Run_NegativeMaxLinesWithoutFiltered_SaysItAppliesOnlyWithFiltered()
+    {
+        var (command, console, writer) = Create(new FakeStore([]));
+
+        var exitCode = await command.RunAsync(new LogCommandSettings { MaxLines = -1 }, CancellationToken.None);
+
+        exitCode.Should().Be(1);
+        console.Output.Should().Contain("--max-lines applies only with --filtered");
+        writer.ToString().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Run_Filtered_WithMaxLines_ListsFiveFailuresAndNamesItself()
+    {
+        var entry = Entry(5, "test");
+        var body = string.Concat(Enumerable.Range(1, 12).Select(i => Failure($"MyTests.T{i}", i)))
+                   + "Failed!  - Failed:    12, Passed:     9, Skipped:     0, Total:    21, Duration: 50 ms - Tests.dll (net10.0)\n";
+        var (command, _, writer) = Create(
+            new FakeStore(new Dictionary<string, string> { [entry.FilePath] = body }, entry),
+            TeeMode.Failures,
+            Keyed(DotnetSubcommands.Test, TestFilter()));
+
+        await command.RunAsync(
+            new LogCommandSettings { Filtered = true, MaxLines = 6 }, CancellationToken.None);
+
+        var lines = writer.ToString().TrimEnd('\n').Split('\n');
+        lines[0].Should().Be("FAILURES (12), one line each:");
+        lines.Skip(1).Take(5).Should().OnlyContain(line => line.StartsWith("  MyTests.T", StringComparison.Ordinal));
+        lines[6].Should().Be("… 7 more lines (dtk log test --filtered)");
+        lines[^1].Should().StartWith("✗ dotnet test: 12 failed");
+    }
+
+    [Fact]
     public async Task Run_Filtered_TestOptionOnABuildLog_IsAUsageError()
     {
         var entry = Entry(5, "build");

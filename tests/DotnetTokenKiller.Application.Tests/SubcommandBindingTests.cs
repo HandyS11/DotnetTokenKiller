@@ -2,6 +2,7 @@ using DotnetTokenKiller.Application.Filters;
 using DotnetTokenKiller.Application.Integration;
 using DotnetTokenKiller.Application.Integration.Hooks;
 using DotnetTokenKiller.Domain;
+using DotnetTokenKiller.Domain.Files;
 using DotnetTokenKiller.Domain.Filters;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,6 +32,22 @@ public sealed class SubcommandBindingTests
                 "'{0}' is a canonical subcommand, so AddApplication must register a filter keyed to it",
                 subcommand);
         }
+    }
+
+    [Fact]
+    public void NotRefilterableFromLog_NamesExactlyTheFiltersThatNeedMoreThanTheirOutput()
+    {
+        var provider = new ServiceCollection().AddApplication().BuildServiceProvider();
+
+        var needMore = DotnetSubcommands.Ordered.Where(subcommand =>
+        {
+            var type = provider.GetRequiredKeyedService<IOutputFilter>(subcommand).GetType();
+            return typeof(ISnapshotFilter).IsAssignableFrom(type)
+                   || type.GetConstructors().Any(constructor => constructor.GetParameters()
+                       .Any(parameter => parameter.ParameterType == typeof(IArtifactFileReader)));
+        });
+
+        DotnetSubcommands.NotRefilterableFromLog.Should().BeEquivalentTo(needMore);
     }
 
     [Fact]

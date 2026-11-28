@@ -407,9 +407,68 @@ public class FilteredOutputPipelineTests
         await sut.ProcessAsync(request, SessionWithHint("[full output: /x.log]"));
 
         writer.ToString().Should().Be(
-            "line 1\nline 2\nline 3\n… 7 more lines (dtk log)\n"
+            "line 1\nline 2\nline 3\n… 7 more lines (dtk log build --filtered)\n"
             + "⚠ --tee: could not write out/raw.log: No space left on device\n"
             + "[full output: /x.log]\n✗ dotnet build: 1 error\n");
+    }
+
+    [Fact]
+    public async Task ProcessAsync_MaxLines_FilteredRun_FooterNamesTheFilteredLog()
+    {
+        _filter.Apply(Arg.Any<string>(), Arg.Any<int>())
+            .Returns(NumberedLines(10) + "✗ dotnet build: 1 error\n");
+        await using var writer = new StringWriter();
+        var sut = new FilteredOutputPipeline(_tracker, writer, _configProvider);
+        var request = Request(exitCode: 1, options: new OutputOptions(MaxLines: 3));
+
+        await sut.ProcessAsync(request, SessionWithHint("[full output: /x.log]"));
+
+        writer.ToString().Should().Be(
+            "line 1\nline 2\nline 3\n… 7 more lines (dtk log build --filtered)\n✗ dotnet build: 1 error\n");
+    }
+
+    [Fact]
+    public async Task ProcessAsync_MaxLines_FilteredMultiWordRun_FooterNamesItsSlug()
+    {
+        _filter.Apply(Arg.Any<string>(), Arg.Any<int>())
+            .Returns(NumberedLines(10) + "✗ dotnet list package: 1 error\n");
+        await using var writer = new StringWriter();
+        var sut = new FilteredOutputPipeline(_tracker, writer, _configProvider);
+        var request = Request(exitCode: 1, command: "dotnet list package", options: new OutputOptions(MaxLines: 3));
+
+        await sut.ProcessAsync(request, SessionWithHint("[full output: /x.log]"));
+
+        writer.ToString().Should().Contain("… 7 more lines (dtk log list package --filtered)\n");
+    }
+
+    [Theory]
+    [InlineData("dotnet stryker")]
+    [InlineData("dotnet jb cleanupcode")]
+    public async Task ProcessAsync_MaxLines_SnapshotOrReportFilter_FooterKeepsPlainDtkLog(string command)
+    {
+        _filter.Apply(Arg.Any<string>(), Arg.Any<int>())
+            .Returns(NumberedLines(10) + "✗ " + command + ": 1 error\n");
+        await using var writer = new StringWriter();
+        var sut = new FilteredOutputPipeline(_tracker, writer, _configProvider);
+        var request = Request(exitCode: 1, command: command, options: new OutputOptions(MaxLines: 3));
+
+        await sut.ProcessAsync(request, SessionWithHint("[full output: /x.log]"));
+
+        writer.ToString().Should().Contain("… 7 more lines (dtk log)\n");
+    }
+
+    [Fact]
+    public async Task ProcessAsync_MaxLines_FromSavedLog_FooterNamesTheFilteredLogWithoutASession()
+    {
+        _filter.Apply(Arg.Any<string>(), Arg.Any<int>())
+            .Returns(NumberedLines(10) + "✗ dotnet build: 1 error\n");
+        await using var writer = new StringWriter();
+        var sut = new FilteredOutputPipeline(_tracker, writer, _configProvider);
+        var request = Request(exitCode: 1, options: new OutputOptions(MaxLines: 3)) with { FromSavedLog = true };
+
+        await sut.ProcessAsync(request, NullTeeSession.Instance);
+
+        writer.ToString().Should().Contain("… 7 more lines (dtk log build --filtered)\n");
     }
 
     [Fact]

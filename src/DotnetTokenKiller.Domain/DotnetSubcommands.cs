@@ -120,6 +120,14 @@ public static class DotnetSubcommands
         new HashSet<string>(StringComparer.Ordinal) { EfMigrations, EfDatabase, Stryker, JbCleanupCode };
 
     /// <summary>
+    /// The subcommands whose filter needs more than the saved text of a run: <c>stryker</c> reads a report file and
+    /// <c>jb cleanupcode</c> compares a snapshot of the target's files taken before and after. <c>dtk log … --filtered</c>
+    /// cannot reproduce their output, so a capped run's footer keeps pointing at plain <c>dtk log</c> for them.
+    /// </summary>
+    public static readonly IReadOnlySet<string> NotRefilterableFromLog =
+        new HashSet<string>(StringComparer.Ordinal) { Stryker, JbCleanupCode };
+
+    /// <summary>
     /// The subcommands that dotnet gives a project or solution between their words, and nowhere else:
     /// <c>dotnet list &lt;PROJECT | SOLUTION&gt; package</c> (dotnet rejects <c>dotnet list package ISDM.slnx</c>).
     /// <see cref="TryMatch(IReadOnlyList{string}, out SubcommandMatch)"/> matches them with that word in place.
