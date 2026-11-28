@@ -257,10 +257,46 @@ public class PipeIntegrationTests
     {
         var log = await ReadFixtureAsync("dotnet_test_compile_errors_mixed_passing.txt");
 
-        var (output, _, _) =
+        var (output, exitCode, _) =
             await IntegrationTestHelper.RunDtkWithStdinAsync(log, "pipe", "test", "--exit-code", "0");
 
+        exitCode.Should().Be(0);
         LastLine(output).Should().StartWith("✓ dotnet test: 3 passed");
+    }
+
+    [Fact(Timeout = IntegrationTestHelper.DefaultTimeoutMs)]
+    public async Task PipeTest_FailOnEmpty_WithoutExitCode_BuildFailedAndNoTestRan_ExitsEightAsync()
+    {
+        var log = await ReadFixtureAsync("dotnet_test_compile_errors.txt");
+
+        var (output, exitCode, _) =
+            await IntegrationTestHelper.RunDtkWithStdinAsync(log, "pipe", "test", "--fail-on-empty");
+
+        exitCode.Should().Be(8, output);
+        output.Should().Contain("CS0029", "the build errors stay listed");
+        LastLine(output).Should().Be(
+            "✗ dotnet test: 1 project did not build (34 errors) · 1 build warning (CS0219) — --fail-on-empty could not confirm a test ran (exit 8)");
+    }
+
+    [Fact(Timeout = IntegrationTestHelper.DefaultTimeoutMs)]
+    public async Task PipeTest_RunVerdictNotAPass_WithoutExitCode_ShowsTheRawTailAsync()
+    {
+        // A Microsoft.Testing.Platform run whose summary declares no failed test but whose verdict is "Failed!".
+        const string lastLogLine =
+            "Test run completed with non-success exit code: 7 (see: https://aka.ms/testingplatform/exitcodes)";
+        const string log =
+            "Running tests from /test/project/root/A/bin/Debug/net10.0/A.dll (net10.0|x64)\n" +
+            "Running tests from /test/project/root/B/bin/Debug/net10.0/B.dll (net10.0|x64)\n" +
+            "/test/project/root/A/bin/Debug/net10.0/A.dll (net10.0|x64) passed (142ms)\n" +
+            "/test/project/root/B/bin/Debug/net10.0/B.dll (net10.0|x64) failed (150ms)\n" +
+            "Exit code: 7\n\nTest run summary: Failed!\n  error: 1\n\n  total: 5\n  failed: 0\n  succeeded: 5\n" +
+            "  skipped: 0\n  duration: 304ms\n" + lastLogLine + "\n";
+
+        var (output, exitCode, _) = await IntegrationTestHelper.RunDtkWithStdinAsync(log, "pipe", "test");
+
+        exitCode.Should().Be(0);
+        LastLine(output).Should().NotStartWith("✓");
+        output.Should().Contain(lastLogLine);
     }
 
     [Fact(Timeout = IntegrationTestHelper.DefaultTimeoutMs)]

@@ -1851,6 +1851,186 @@ public class DotnetTestFilterTests
             "⚠ dotnet test: output is localized (fr) — run it through dtk dotnet test, or set DOTNET_CLI_UI_LANGUAGE=en");
     }
 
+    private static FilterContext FailOnEmptyNoExitCode { get; } = FailOnEmpty with { ExitCodeGiven = false };
+
+    [Theory]
+    [InlineData("dotnet_test_compile_errors.txt",
+        "✗ dotnet test: 1 project did not build (34 errors) · 1 build warning (CS0219) — --fail-on-empty could not confirm a test ran (exit 8)")]
+    [InlineData("dotnet_test_missing_project.txt",
+        "✗ dotnet test: build failed (1 error) — --fail-on-empty could not confirm a test ran (exit 8)")]
+    public void Apply_ExitCodeNotGiven_FailOnEmpty_BuildFailedAndNoTestRan_FailsClosed(string fixtureName,
+        string statusLine)
+    {
+        var fixture = LoadFixture(fixtureName);
+
+        var result = _sut.Apply(fixture, exitCode: 0, FailOnEmptyNoExitCode);
+
+        result.NoTestsMatched.Should().BeTrue();
+        LastLine(result.Output).Should().Be(statusLine);
+        var withoutFlag = _sut.Apply(fixture, exitCode: 0, NoExitCode).Output;
+        BodyOf(result.Output).Should().Be(BodyOf(withoutFlag)).And.NotBeEmpty("the build errors are the reason");
+    }
+
+    [Theory]
+    [InlineData("dotnet_test_compile_errors.txt", "⚠ dotnet test: 1 project did not build (34 errors) · 1 build warning (CS0219)")]
+    [InlineData("dotnet_test_missing_project.txt", "⚠ dotnet test: build failed (1 error)")]
+    public void Apply_ExitCodeNotGiven_BuildFailedAndNoTestRan_WithoutFailOnEmpty_StaysAWarning(string fixtureName,
+        string statusLine)
+    {
+        var result = _sut.Apply(LoadFixture(fixtureName), exitCode: 0, NoExitCode);
+
+        result.NoTestsMatched.Should().BeFalse();
+        LastLine(result.Output).Should().Be(statusLine);
+    }
+
+    [Theory]
+    [InlineData("dotnet_test_compile_errors_mixed_passing.txt")]
+    [InlineData(null)]
+    public void Apply_ExitCodeNotGiven_FailOnEmpty_ATestRan_IsNotEmpty(string? fixtureName)
+    {
+        // Another project's passing summary, or a parsed failure header alone ("1 failed, 0 passed"): a test ran.
+        var input = fixtureName is null ? "  Failed MyTests.T1 [5 ms]\n  Error Message:\n   boom\n" : LoadFixture(fixtureName);
+
+        var result = _sut.Apply(input, exitCode: 0, FailOnEmptyNoExitCode);
+
+        result.NoTestsMatched.Should().BeFalse();
+        result.Output.Should().Be(_sut.Apply(input, exitCode: 0, NoExitCode).Output);
+    }
+
+    private static string BodyOf(string report) => report[..(report.TrimEnd('\n').LastIndexOf('\n') + 1)];
+
+    /// <summary>
+    /// Hand-written from the shapes of the real fixtures: logs whose run-level verdict is not a pass although they
+    /// declare no failed test. <c>Test run summary: Failed!</c> and <c>Test Run Failed.</c> are spelled as real
+    /// fixtures spell them; <c>Aborted</c>, <c>Test Run Aborted.</c> and <c>The active test run was aborted</c>
+    /// appear in no fixture.
+    /// </summary>
+    private static readonly Dictionary<string, string> RunVerdictNotAPass = new()
+    {
+        ["mtp-failed-with-error"] = """
+                                    Running tests from /test/project/root/A/bin/Debug/net10.0/A.dll (net10.0|x64)
+                                    Running tests from /test/project/root/B/bin/Debug/net10.0/B.dll (net10.0|x64)
+                                    /test/project/root/A/bin/Debug/net10.0/A.dll (net10.0|x64) passed (142ms)
+                                    /test/project/root/B/bin/Debug/net10.0/B.dll (net10.0|x64) failed (150ms)
+                                    Exit code: 7
+
+                                    Test run summary: Failed!
+                                      error: 1
+
+                                      total: 5
+                                      failed: 0
+                                      succeeded: 5
+                                      skipped: 0
+                                      duration: 304ms
+                                    Test run completed with non-success exit code: 7 (see: https://aka.ms/testingplatform/exitcodes)
+
+                                    """,
+        ["mtp-aborted"] = """
+                          Running tests from /test/project/root/A/bin/Debug/net10.0/A.dll (net10.0|x64)
+                          /test/project/root/A/bin/Debug/net10.0/A.dll (net10.0|x64) failed (150ms)
+                          Exit code: 3
+
+                          Test run summary: Aborted
+                            total: 3
+                            failed: 0
+                            succeeded: 3
+                            skipped: 0
+                            duration: 304ms
+                          Test run completed with non-success exit code: 3 (see: https://aka.ms/testingplatform/exitcodes)
+
+                          """,
+        ["vstest-run-failed"] = """
+                                Test run for /test/project/root/Alpha.Tests/bin/Debug/net10.0/Alpha.Tests.dll (.NETCoreApp,Version=v10.0)
+                                A total of 1 test files matched the specified pattern.
+                                [xUnit.net 00:00:00.50]     [FATAL ERROR] System.InvalidOperationException
+                                  Passed Alpha.Tests.AlphaTests.Multiplies [4 ms]
+                                  Passed Alpha.Tests.AlphaTests.Adds [< 1 ms]
+
+                                Total tests: 2
+                                     Passed: 2
+                                 Total time: 0.4829 Seconds
+                                Test Run Failed.
+
+                                """,
+        ["vstest-run-aborted"] = """
+                                 Test run for /test/project/root/Alpha.Tests/bin/Debug/net10.0/Alpha.Tests.dll (.NETCoreApp,Version=v10.0)
+                                 Test run for /test/project/root/Beta.Tests/bin/Debug/net10.0/Beta.Tests.dll (.NETCoreApp,Version=v10.0)
+
+                                 Passed!  - Failed:     0, Passed:     3, Skipped:     0, Total:     3, Duration: 10 ms - Alpha.Tests.dll (net10.0)
+                                 Test Run Aborted.
+
+                                 """,
+        ["active-test-run-aborted"] = """
+                                      Test run for /test/project/root/Alpha.Tests/bin/Debug/net10.0/Alpha.Tests.dll (.NETCoreApp,Version=v10.0)
+                                      Test run for /test/project/root/Beta.Tests/bin/Debug/net10.0/Beta.Tests.dll (.NETCoreApp,Version=v10.0)
+                                      The active test run was aborted. Reason: Test host process crashed : Stack overflow.
+
+                                      Passed!  - Failed:     0, Passed:     3, Skipped:     0, Total:     3, Duration: 10 ms - Alpha.Tests.dll (net10.0)
+
+                                      """
+    };
+
+    [Theory]
+    [InlineData("mtp-failed-with-error")]
+    [InlineData("mtp-aborted")]
+    [InlineData("vstest-run-failed")]
+    [InlineData("vstest-run-aborted")]
+    [InlineData("active-test-run-aborted")]
+    public void Apply_ExitCodeNotGiven_RunVerdictNotAPass_LeavesItToTheRawTail(string probe)
+    {
+        var result = _sut.Apply(RunVerdictNotAPass[probe], exitCode: 0, NoExitCode);
+
+        result.Should().Be(new FilterResult(string.Empty));
+    }
+
+    [Theory]
+    [InlineData("mtp-failed-with-error", "✓ dotnet test: 5 passed (2 projects, 0.30s)\n")]
+    [InlineData("mtp-aborted", "✓ dotnet test: 3 passed (1 project, 0.30s)\n")]
+    [InlineData("vstest-run-failed", "✓ dotnet test: 2 passed (1 project, 0.48s)\n")]
+    [InlineData("vstest-run-aborted", "✓ dotnet test: 3 passed (1 project, 0.01s)\n")]
+    [InlineData("active-test-run-aborted", "✓ dotnet test: 3 passed (1 project, 0.01s)\n")]
+    public void Apply_KnownZeroExit_RunVerdictNotAPass_IsTodaysPassingLine(string probe, string expected)
+    {
+        _sut.Apply(RunVerdictNotAPass[probe], exitCode: 0).Should().Be(expected);
+    }
+
+    [Fact]
+    public void Apply_ExitCodeNotGiven_StrayUndatedMtpFailedLine_IsNotAFailure()
+    {
+        var fixture = LoadFixture("dotnet_test_all_pass.txt");
+
+        var result = _sut.Apply("failed to pull image registry/x, retrying\n" + fixture, exitCode: 0, NoExitCode);
+
+        result.Should().Be(_sut.Apply(fixture, exitCode: 0, NoExitCode));
+    }
+
+    [Theory]
+    [InlineData("dotnet_test_mtp_failures.txt")]
+    [InlineData("dotnet_test_mtp_xunit3_failures.txt")]
+    public void Apply_ExitCodeNotGiven_RealMtpFailures_StayReported(string fixtureName)
+    {
+        var fixture = LoadFixture(fixtureName);
+
+        _sut.Apply(fixture, exitCode: 0, NoExitCode).Output.Should().Be(WithWarningGlyph(_sut.Apply(fixture, 2)));
+    }
+
+    private const string VsTestFailureBesideAPassedSummary =
+        "  Failed MyTests.T1 [5 ms]\n  Error Message:\n   boom\nPassed!  - Failed:     0, Passed:     3, Skipped:     0, Total:     3, Duration: 10 ms - T.dll (net10.0)\n";
+
+    [Fact]
+    public void Apply_ExitCodeNotGiven_VsTestFailureHeaderBesideAPassedSummary_IsAFailure()
+    {
+        _sut.Apply(VsTestFailureBesideAPassedSummary, exitCode: 0, NoExitCode).Output.Should().Be(
+            "FAILURES (1):\n  MyTests.T1 [5 ms]\n    boom\n⚠ dotnet test: 1 failed, 3 passed (1 project, 0.01s)\n");
+    }
+
+    [Fact]
+    public void Apply_KnownZeroExit_VsTestFailureHeaderBesideAPassedSummary_StaysPassed()
+    {
+        _sut.Apply(VsTestFailureBesideAPassedSummary, exitCode: 0).Should().Be(
+            "✓ dotnet test: 3 passed (1 project, 0.01s)\n");
+    }
+
     [Fact]
     public void Apply_ZeroExitNoMatchLineWithParsedFailureHeaderAndNoSummary_ReturnsEmpty()
     {

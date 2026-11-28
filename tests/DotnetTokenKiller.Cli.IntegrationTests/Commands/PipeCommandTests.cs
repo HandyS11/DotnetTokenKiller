@@ -123,6 +123,7 @@ public class PipeCommandTests
     [InlineData("abc")]
     [InlineData("")]
     [InlineData("1.5")]
+    [InlineData("99999999999")]
     public async Task Pipe_NonNumericExitCode_IsUsageErrorAsync(string text)
     {
         var console = new TestConsole();
