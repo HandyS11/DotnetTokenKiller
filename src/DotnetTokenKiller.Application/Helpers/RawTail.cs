@@ -35,4 +35,30 @@ public static class RawTail
 
         return sb.ToString();
     }
+
+    /// <summary>
+    /// Returns what <c>tail -n <paramref name="lines"/></c> prints: the suffix of <paramref name="text"/> that
+    /// starts at its <paramref name="lines"/>-th last line. Blank lines count, a final newline does not start a
+    /// line, and carriage returns are kept.
+    /// </summary>
+    /// <param name="text">The raw (ANSI-stripped) output.</param>
+    /// <param name="lines">How many lines to keep; must be positive.</param>
+    /// <returns>The suffix, or all of <paramref name="text"/> when it has fewer lines.</returns>
+    public static string LastLines(string text, int lines)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(lines);
+
+        var from = text.EndsWith('\n') ? text.Length - 2 : text.Length - 1;
+        var seen = 0;
+        for (var i = from; i >= 0; i--)
+        {
+            if (text[i] == '\n' && ++seen == lines)
+            {
+                return text[(i + 1)..];
+            }
+        }
+
+        return text;
+    }
 }
