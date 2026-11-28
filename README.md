@@ -7,7 +7,7 @@
 **A .NET CLI proxy that reduces LLM token usage by filtering the verbose output of `dotnet` commands
 down to only what matters.**
 Prefix `build`, `test`, `restore`, `clean`, `format`, `list package`, `publish`, `pack` and more with `dtk` for
-60–90% fewer tokens — per-command filters, token analytics, and one-command setup for 17 AI coding agents.
+to cut dotnet's output by 60–90% — per-command filters, token analytics, and one-command setup for 17 AI coding agents.
 
 [![CI](https://github.com/HandyS11/DotnetTokenKiller/actions/workflows/ci.yml/badge.svg)](https://github.com/HandyS11/DotnetTokenKiller/actions/workflows/ci.yml)
 [![CD](https://github.com/HandyS11/DotnetTokenKiller/actions/workflows/publish.yml/badge.svg)](https://github.com/HandyS11/DotnetTokenKiller/actions/workflows/publish.yml)
@@ -75,12 +75,12 @@ context consumed.
 
 ## Features at a Glance
 
-- **Build filtering** — strips MSBuild noise, keeps only errors, warnings, and a compact summary (~78% savings)
-- **Test filtering** — removes adapter banners, license warnings, and reflection stack frames (~84% savings)
-- **Restore/Clean filtering** — condenses output to essentials (~47–98% savings)
+- **Build filtering** — strips MSBuild noise, keeps only errors, warnings, and a compact summary (~78% of dotnet's output removed)
+- **Test filtering** — removes adapter banners, license warnings, and reflection stack frames (~84% of dotnet's output removed)
+- **Restore/Clean filtering** — condenses output to essentials (~47–98% of dotnet's output removed)
 - **Format filtering** — groups violations by file and code, with workspace-relative paths and the verdict on the last line
 - **`list package` filtering** — collapses per-TFM duplication across plain, `--outdated`,
-  `--deprecated`, and `--vulnerable` (~80.9% savings)
+  `--deprecated`, and `--vulnerable` (~80.9% of dotnet's output removed)
 - **Publish/Pack filtering** — the build's error/warning summary, plus the publish directories or
   created packages on success
 - **`tool restore`, `ef`, Stryker and `jb cleanupcode` filtering** — one line of restored tools; EF Core results without
@@ -335,28 +335,53 @@ Example:
 DTK Token Savings (Global Scope)
 ════════════════════════════════════════════════════════════
 
-Total commands:    1059
-Without tool:      1.0M
-Used by tool:      92.9K
-Tokens saved:      912.2K (90.7%)
-Total exec time:   26m28s (avg 1.5s)
-Efficiency meter: ██████████████████████░░ 90.7%
+Total commands:    4645
+dotnet printed:    5.2M
+Read without dtk:  3.7M
+Read with dtk:     453.2K
+Tokens saved:      3.2M (87.6%)
+Typical run:       285 → 19 tokens (median)
+Total exec time:   21h21m (avg 16.5s)
+Efficiency meter: █████████████████████░░░ 87.6%
+Read without dtk is estimated for 4645 of 4645 runs: they have no recorded baseline.
 
 By Command
-──────────────────────────────────────────────────────────────────────
- Command        Runs  Without Tool  Used by Tool     Saved    Avg%  Impact
- build (ok)      151        104.5K          2.3K    102.2K   97.8%  ██░░░░░░░░
- build (fail)     37         47.7K          6.9K     40.8K   85.5%  █░░░░░░░░░
+───────────────────────────────────────────────────────────────────────────────────────────
+ Command                 Runs   Without Tool   Used by Tool    Saved   Saved%   Impact
+───────────────────────────────────────────────────────────────────────────────────────────
+ build (ok)               682         366.7K          48.5K   318.2K    86.8%   ███░░░░░░░
+ build (fail)             229         232.9K          29.4K   203.5K    87.4%   ██░░░░░░░░
 
- clean (ok)        3        241.9K            18    241.9K  100.0%  ██████░░░░
+ ef database (ok)           3           2.2K            100     2.1K    95.4%   █░░░░░░░░░
 
- format (ok)     103             0          1.0K         0    0.0%  ░░░░░░░░░░
+ ef migrations (ok)        10            325            274       51    15.7%   █░░░░░░░░░
+ ef migrations (fail)       5            234            302      -68        —   ░░░░░░░░░░
 
- restore (ok)     89         12.3K          6.5K      5.8K   47.2%  █░░░░░░░░░
+ format (ok)              144              0           1.4K    -1.4K        —   ░░░░░░░░░░
+ format (fail)             12          16.9K           2.3K    14.7K    86.6%   █░░░░░░░░░
 
- test (ok)       442        420.6K          7.8K    412.8K   98.1%  ██████████
- test (fail)     234        177.1K         68.4K    108.7K   61.4%  ███░░░░░░░
+ jb cleanupcode (ok)      199           1.0M           7.1K     1.0M    99.3%   ██████████
+ jb cleanupcode (fail)      1            185             79      106    57.3%   █░░░░░░░░░
+
+ pack (ok)                  2            231             58      173    74.9%   █░░░░░░░░░
+ pack (fail)                1             72             79       -7        —   ░░░░░░░░░░
+
+ publish (ok)               4           1.7K            370     1.4K    78.8%   █░░░░░░░░░
+
+ restore (ok)               5           3.2K             68     3.1K    97.9%   █░░░░░░░░░
+
+ stryker (ok)              11           8.5K           1.1K     7.4K    87.1%   █░░░░░░░░░
+ stryker (fail)             2           2.2K            134     2.1K    94.0%   █░░░░░░░░░
+
+ test (ok)               2190         696.4K          60.5K   635.9K    91.3%   ██████░░░░
+ test (fail)             1090           1.3M         299.7K     1.0M    77.0%   ██████████
+
+ tool restore (ok)         53           6.8K           1.6K     5.2K    76.6%   █░░░░░░░░░
+ tool restore (fail)        2             86            110      -24        —   ░░░░░░░░░░
+───────────────────────────────────────────────────────────────────────────────────────────
 ```
+
+The sample comes from a database recorded before baselines existed, so every run is estimated. See [Raw output and what a reader receives](https://handys11.github.io/DotnetTokenKiller/articles/token-analytics.html#raw-output-and-what-a-reader-receives) for what each line means.
 
 To reset tracking data: `dtk reset` (or `dtk reset --force` to skip confirmation).
 

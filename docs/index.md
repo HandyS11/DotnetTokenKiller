@@ -8,7 +8,7 @@ _description: A .NET CLI proxy that filters dotnet build, test, restore, clean, 
 
 <section class="dtk-hero">
 <h1>Your agent reads the whole build log. Almost none of it matters.</h1>
-<p class="dtk-lede dtk-hero-lede">DotnetTokenKiller runs <code>dotnet</code> for you and hands back only the errors, warnings, and summary. Same information, 60&ndash;90% fewer tokens.</p>
+<p class="dtk-lede dtk-hero-lede">DotnetTokenKiller runs <code>dotnet</code> for you and hands back only the errors, warnings, and summary. Same information, 60&ndash;90% less output.</p>
 <div class="dtk-cta">
 <a class="dtk-btn dtk-btn-primary" href="articles/getting-started.md">Install dtk</a>
 <a class="dtk-btn" href="articles/examples/index.md">See the output</a>
@@ -64,10 +64,10 @@ Build failed with 1 error(s) in 5.4s</pre>
 </div>
 
 <dl class="dtk-stats">
-<div class="dtk-stat"><dt>78%</dt><dd>build</dd></div>
-<div class="dtk-stat"><dt>84%</dt><dd>test</dd></div>
-<div class="dtk-stat"><dt>98%</dt><dd>clean</dd></div>
-<div class="dtk-stat"><dt>81%</dt><dd>list package</dd></div>
+<div class="dtk-stat"><dt>78%</dt><dd>of build output</dd></div>
+<div class="dtk-stat"><dt>84%</dt><dd>of test output</dd></div>
+<div class="dtk-stat"><dt>98%</dt><dd>of clean output</dd></div>
+<div class="dtk-stat"><dt>81%</dt><dd>of list package output</dd></div>
 </dl>
 
 <section class="dtk-section">
