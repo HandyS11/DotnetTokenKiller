@@ -1779,6 +1779,78 @@ public class DotnetTestFilterTests
         return $"{failedReport.AsSpan(0, lastLineStart)}⚠{failedReport.AsSpan(lastLineStart + 1)}";
     }
 
+    private static FilterContext NoExitCode { get; } = new() { ExitCodeGiven = false };
+
+    [Fact]
+    public void Apply_ExitCodeNotGiven_CompileErrorsBesideAPassingProject_WarnsThatAProjectDidNotBuild()
+    {
+        var fixture = LoadFixture("dotnet_test_compile_errors_mixed_passing.txt");
+
+        var result = _sut.Apply(fixture, exitCode: 0, NoExitCode).Output;
+
+        result.Should().Be(WithWarningGlyph(_sut.Apply(fixture, exitCode: 1)));
+        result.Should().Contain("Broken.Tests/ConversionTests.cs (9 errors)");
+        result.Should().NotContain("FAILURES");
+        LastLine(result).Should().MatchRegex(
+            @"^⚠ dotnet test: 0 failed, 3 passed · 1 project did not build \(34 errors\) \(1 project, [^)]+\) · 1 build warning \(CS0219\)$");
+    }
+
+    [Fact]
+    public void Apply_KnownZeroExit_CompileErrorsBesideAPassingProject_IsTodaysPassingLine()
+    {
+        var result = _sut.Apply(LoadFixture("dotnet_test_compile_errors_mixed_passing.txt"), exitCode: 0);
+
+        LastLine(result).Should().MatchRegex(
+            @"^✓ dotnet test: 3 passed \(1 project, [^)]+\) · 1 build warning \(CS0219\)$");
+    }
+
+    [Fact]
+    public void Apply_ExitCodeNotGiven_CompileErrorsAlone_WarnsInsteadOfReturningNothing()
+    {
+        var result = _sut.Apply(LoadFixture("dotnet_test_compile_errors.txt"), exitCode: 0, NoExitCode).Output;
+
+        LastLine(result).Should().Be("⚠ dotnet test: 1 project did not build (34 errors) · 1 build warning (CS0219)");
+    }
+
+    [Fact]
+    public void Apply_ExitCodeNotGiven_FailureHeadersWithoutASummary_AreReported()
+    {
+        var result = _sut.Apply("  Failed MyTests.T1 [5 ms]\n  Error Message:\n   boom\n", exitCode: 0, NoExitCode).Output;
+
+        result.Should().Be("FAILURES (1):\n  MyTests.T1 [5 ms]\n    boom\n⚠ dotnet test: 1 failed, 0 passed\n");
+    }
+
+    [Theory]
+    [InlineData("dotnet_test_all_pass.txt")]
+    [InlineData("dotnet_test_pass_with_warnings.txt")]
+    [InlineData("dotnet_test_mtp_all_pass.txt")]
+    [InlineData("dotnet_test_zero.txt")]
+    [InlineData("dotnet_test_list_tests.txt")]
+    public void Apply_ExitCodeNotGiven_NothingFailed_IsTodaysOutput(string fixtureName)
+    {
+        var fixture = LoadFixture(fixtureName);
+
+        _sut.Apply(fixture, exitCode: 0, NoExitCode).Should().Be(_sut.Apply(fixture, exitCode: 0, FilterContext.Unknown));
+    }
+
+    [Fact]
+    public void Apply_ExitCodeNotGiven_TestTextShapedLikeADiagnostic_StaysPassed()
+    {
+        const string input =
+            "/src/A.cs(1,1): error CS1002: ; expected\nPassed!  - Failed:     0, Passed:     3, Skipped:     0, Total:     3, Duration: 10 ms - T.dll (net10.0)\n";
+
+        _sut.Apply(input, exitCode: 0, NoExitCode).Output.Should().Be("✓ dotnet test: 3 passed (1 project, 0.01s)\n");
+    }
+
+    [Fact]
+    public void Apply_ExitCodeNotGiven_LocalizedFailingRun_KeepsTheLocalizedLine()
+    {
+        var result = _sut.Apply(LoadFixture("dotnet_test_localized_fr_fail.txt"), exitCode: 0, NoExitCode).Output;
+
+        LastLine(result).Should().Be(
+            "⚠ dotnet test: output is localized (fr) — run it through dtk dotnet test, or set DOTNET_CLI_UI_LANGUAGE=en");
+    }
+
     [Fact]
     public void Apply_ZeroExitNoMatchLineWithParsedFailureHeaderAndNoSummary_ReturnsEmpty()
     {

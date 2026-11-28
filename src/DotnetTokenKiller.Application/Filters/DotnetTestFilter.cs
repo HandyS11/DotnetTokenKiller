@@ -97,7 +97,8 @@ public sealed partial class DotnetTestFilter(string? rootPath = null) : IContext
         // same way: a project that fails to compile, and the warnings of the ones that do, on any exit code.
         var buildReport = MsBuildDiagnosticReport.Parse(strippedOutput, RootPath, IsTestTextDiagnostic);
         var changes = new Lazy<WorkTreeChanges?>(() => buildReport.ChangesFor(context));
-        var result = FormatOutput(state, exitCode, buildReport, context.Test.FailOnEmpty, changes);
+        var result = FormatOutput(state, exitCode, context.ExitCodeGiven, buildReport, context.Test.FailOnEmpty,
+            changes);
 
         // Nothing recognised, and the output is not in English: the raw tail the pipeline would show, under a
         // status line that says why and what to do instead of "not recognized".
@@ -886,26 +887,28 @@ public sealed partial class DotnetTestFilter(string? rootPath = null) : IContext
 
     /// <summary>
     /// The status glyph of a failed run: <c>✗</c> for a non-zero exit, <c>⚠</c> for a zero exit whose summary
-    /// declares failed tests, <see langword="null"/> when the run did not fail. A failure header alone never counts
-    /// on a zero exit, since a passing test may print one.
+    /// declares failed tests or that was never given (<c>dtk pipe</c> without <c>--exit-code</c>, so the zero says
+    /// nothing), <see langword="null"/> when the run did not fail. On a known zero exit a failure header alone never
+    /// counts, since a passing test may print one.
     /// </summary>
     /// <param name="state">The parsed run.</param>
     /// <param name="exitCode">The run's exit code.</param>
-    private static char? FailureGlyph(ParseState state, int exitCode)
+    /// <param name="exitCodeGiven">Whether <paramref name="exitCode"/> is the run's own.</param>
+    private static char? FailureGlyph(ParseState state, int exitCode, bool exitCodeGiven)
     {
         if (exitCode != 0)
         {
             return '\u2717';
         }
 
-        return state.TotalFailed > 0 ? '\u26a0' : null;
+        return state.TotalFailed > 0 || !exitCodeGiven ? '\u26a0' : null;
     }
 
-    private static FilterResult FormatOutput(ParseState state, int exitCode, MsBuildDiagnosticReport buildReport,
-        bool failOnEmpty, Lazy<WorkTreeChanges?> changes)
+    private static FilterResult FormatOutput(ParseState state, int exitCode, bool exitCodeGiven,
+        MsBuildDiagnosticReport buildReport, bool failOnEmpty, Lazy<WorkTreeChanges?> changes)
     {
         var elapsed = DurationFormat.Format(state.TotalDurationMs, state.DurationExact);
-        var glyph = FailureGlyph(state, exitCode);
+        var glyph = FailureGlyph(state, exitCode, exitCodeGiven);
 
         // A run that knows which files the work in progress changed lists their warnings right above its status line,
         // which says how many there are; a project that did not build reports its errors instead. git runs only for
@@ -916,8 +919,8 @@ public sealed partial class DotnetTestFilter(string? rootPath = null) : IContext
 
         // A project that did not compile never ran its tests, and says why in the same diagnostics a
         // build prints; that comes first, with whatever the other projects' tests reported after it. Only
-        // a failed run can have a build failure: on a zero exit a diagnostic-shaped line is never one, and a
-        // summary that declares failed tests makes the run one (glyph is then a warning).
+        // a failed run can have a build failure: on a known zero exit a diagnostic-shaped line is never one; a
+        // summary that declares failed tests, or no exit code given, makes the run one (glyph is then a warning).
         // Only a parsed error counts: MSBuild's declared "N Error(s)" can include one no pattern matched,
         // and a status line over an empty body would lose its cause, so such a run falls through and, with
         // nothing else to report, yields to the raw tail.
@@ -927,11 +930,12 @@ public sealed partial class DotnetTestFilter(string? rootPath = null) : IContext
                 FormatBuildFailure(state, buildReport, elapsed, DescribeBuildWarnings(buildReport), buildGlyph));
         }
 
-        // A failed run (non-zero exit) with any parsed failure — from a summary or from failure
-        // headers alone (crashed host) — always renders its failures, so it can never silently
-        // collapse to empty. On a zero exit only a summary's declared failed count makes a failed run (the
-        // other exception, MTP's exit 8 with its "Zero tests ran" verdict, is below): we never emit a FAILURES
-        // report just because a stray line happened to match a failure-shaped pattern.
+        // A failed run (non-zero exit, a zero exit whose summary declares failures, or no exit code given) with
+        // any parsed failure — from a summary or from failure headers alone (crashed host) — always renders its
+        // failures, so it can never silently collapse to empty. On a known zero exit only a summary's declared
+        // failed count makes a failed run (the other exception, MTP's exit 8 with its "Zero tests ran" verdict, is
+        // below): we never emit a FAILURES report just because a stray line happened to match a failure-shaped
+        // pattern.
         if (glyph is { } failureGlyph && (state.TotalFailed > 0 || state.Failures.Count > 0))
         {
             return new FilterResult(BeforeStatusLine(
