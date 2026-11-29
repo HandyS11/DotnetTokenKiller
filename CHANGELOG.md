@@ -9,11 +9,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `dtk log <subcommand> --filtered` prints a saved run through its filter again, with the exit code and the arguments
+  its log recorded, and writes no new log. It lists every warning of a build, publish or pack, takes `--max-lines` and,
+  on a test log, `--names` and `--show-output`, and notes a log cut at its byte cap. What a cap cut is one command away
+  instead of a re-run or a long pipe.
 - `dtk doctor`'s rtk check probes the installed hook with `git status && dotnet build` and warns when the installed hook
   rewrites it without refusing (an older dtk).
 
 ### Changed
 
+- A failing `dotnet test` run that `--max-lines` would cut lists its failures first, one line each (`FAILURES (12), one
+  line each:`), so a cap keeps as many different failures as fit instead of the first few in full.
+- The cap footer reads `… 7 more lines (dtk log test --filtered)` (`dtk log` still for `stryker` and `jb cleanupcode`,
+  and `rerun without --max-lines` when no log was kept). It always names a command that prints what was left out: a
+  test run's footer carries its `--names` and `--show-output`, a `dtk log … --filtered --max-lines` re-read's says
+  `rerun without --max-lines`, and a one-line-per-failure listing that the cap did not cut ends with `… one line per
+  failure (dtk log test --filtered)`. The hidden-warnings hint reads `N warnings in unchanged files
+  not shown (dtk log build --filtered)`, and the second agent rule and the skill name `--filtered` instead of a
+  `dtk log … --full | dtk pipe …` pipe. `dtk init <provider> --uninstall` still recognises the old wording as dtk's
+  own in the Cursor, Devin and Aider files that 0.13.0, and any later release that still had it, wrote.
 - The agent hooks turn `dotnet test | tail -20` and `| head -5` (also `-n N`, `--lines N`) into
   `dtk dotnet test --max-lines 20`, dropping the pipe. The command now exits with dotnet's code, so
   `dotnet build | tail -5 && git add .` stops on a failure, which it did not before (`tail`'s exit code hid it). `tail`
@@ -36,6 +50,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- `dtk pipe test` on a `2>&1` capture, and `dtk log test --filtered`, showed xUnit's `[xUnit.net …] … [FAIL]` line as a
+  failure's message when it had been written between `Error Message:` and the message; such lines are now skipped
+  inside a failure.
 - `dtk pipe test` without `--exit-code` printed `✓ dotnet test: 9 passed` for a log whose summary said `Failed: 12`,
   and for one in which a project did not compile, because an absent exit code was read as a known 0. It now lists the
   failures or the build errors and ends with `⚠ dotnet test: 12 failed, 9 passed (…)`. A summary that declares failed

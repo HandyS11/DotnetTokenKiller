@@ -54,7 +54,7 @@ internal static class SharedInstructionArtifacts
         ## Options
 
         - `--tee <file>` keeps the raw output of a run in a file, as evidence, beside the filtered output.
-        - `--max-lines N` caps the filtered body, ending with `… N more lines (dtk log)`; the status line is never cut.
+        - `--max-lines N` caps the filtered body, ending with `… N more lines (dtk log <subcommand> --filtered)`; the status line is never cut. A capped failing test run lists its failures one per line.
         - On `dotnet test` and `dtk pipe test`: `--names` lists the tests that passed, grouped by class; `--show-output` shows the console output of each failing test; `--fail-on-empty` makes a run in which no test matched exit 8.
 
         | Flag         | Purpose                                             |
@@ -67,12 +67,12 @@ internal static class SharedInstructionArtifacts
 
         ## A run's output, again
 
-        - `dtk log [build|test]` prints the latest run's raw output: last 100 lines, `--full` for all, `--list` for the recent runs.
-        - `dtk pipe <subcommand>` filters text on stdin as that subcommand's filter would: `dtk log build --full | dtk pipe build`.
+        - `dtk log [build|test]` prints the latest run's raw output: last 100 lines, `--full` for all, `--list` for the recent runs. `--filtered` prints the run filtered again, with its own exit code; it takes `--max-lines` and, on a test log, `--names` and `--show-output`.
+        - `dtk pipe <subcommand>` filters text on stdin as that subcommand's filter would.
 
         ## Warnings in changed files
 
-        In a git work tree, a build, test, publish or pack without errors lists only the warnings of the files the work in progress changed, and counts the others on one line (`N warnings in unchanged files not shown`); `dtk log build --full | dtk pipe build` lists them all. Every warning is listed when the work changed a project file, a `.props` or `.targets` file, `.editorconfig` or `global.json`, or the repository has no `origin/HEAD`.
+        In a git work tree, a build, test, publish or pack without errors lists only the warnings of the files the work in progress changed, and counts the others on one line (`N warnings in unchanged files not shown`); `dtk log build --filtered` lists them all. Every warning is listed when the work changed a project file, a `.props` or `.targets` file, `.editorconfig` or `global.json`, or the repository has no `origin/HEAD`.
 
         ## Passthrough and raw output
 

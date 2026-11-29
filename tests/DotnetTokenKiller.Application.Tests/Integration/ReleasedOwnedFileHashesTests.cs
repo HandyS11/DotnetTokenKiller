@@ -195,10 +195,10 @@ public sealed class ReleasedOwnedFileHashesTests : IDisposable
     /// shipped in a release, append its hash (the pinned value) to the matching list in
     /// <see cref="IntegrationInstructions"/>, then pin the new one here.
     /// </summary>
-    private const string CurrentCursorRuleHash = "3d14077e678f27920defe9c78972f564dbdda24d430d299b72fe9ff54bb7ad0f";
+    private const string CurrentCursorRuleHash = "75ff179dab5b2c4ab553b69273125331aa1e0fae3c240674585600b192f2d898";
 
     /// <inheritdoc cref="CurrentCursorRuleHash"/>
-    private const string CurrentMarkdownRuleHash = "b6a43be3f614927ee2782e216f9a7d3286f6d4a73fc50e4800875d3272e90b4f";
+    private const string CurrentMarkdownRuleHash = "ad53ff006b103c65995bf35a0972d73bb913e0031fc07eedb0ab6eb45a934460";
 
     private readonly string _tempDir = Path.Combine(Path.GetTempPath(), $"dtk-released-hashes-{Guid.NewGuid()}");
 
@@ -259,6 +259,16 @@ public sealed class ReleasedOwnedFileHashesTests : IDisposable
 
         IntegrationInstructions.ReleasedCursorRuleHashes.Should().Contain(UninstallHelpers.HashOwnedFile(V0110CursorRule));
         IntegrationInstructions.ReleasedMarkdownRuleHashes.Should().Contain(UninstallHelpers.HashOwnedFile(V0110MarkdownRule));
+    }
+
+    [Fact]
+    public void ReleasedHashes_IncludeTheV0130Bodies()
+    {
+        // The hashes of the bodies dtk 0.13.0 wrote (and 0.14.0 will keep writing until the rule changes), spelled out.
+        IntegrationInstructions.ReleasedCursorRuleHashes
+            .Should().Contain("3d14077e678f27920defe9c78972f564dbdda24d430d299b72fe9ff54bb7ad0f");
+        IntegrationInstructions.ReleasedMarkdownRuleHashes
+            .Should().Contain("b6a43be3f614927ee2782e216f9a7d3286f6d4a73fc50e4800875d3272e90b4f");
     }
 
     [Fact]

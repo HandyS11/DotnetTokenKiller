@@ -13,8 +13,8 @@ and subagent:
 
 - Run dtk plainly: its output is already short and its last line is the verdict, so don't pipe it into `tail` or
   `grep`; `--max-lines N` caps it.
-- To see more of a run, or what a cap cut, use `dtk log build` or `dtk log test` (`--full` for all) instead of running
-  it again.
+- To see what a cap cut, use `dtk log build --filtered` or `dtk log test --filtered`, not a re-run; `dtk log` is the
+  raw output.
 - `dtk dotnet test --names` lists the tests that passed; `DTK_RAW=1` gives dotnet's own output.
 
 The instruction files (`AGENTS.md`, `GEMINI.md`, the Copilot instructions, the Cursor, Devin and Aider rule files)
@@ -28,7 +28,7 @@ and `-q` prints only the filtered output; `--tee <path>` keeps the raw output as
 
 The `dotnet-token-killer` skill (Claude Code, and the harnesses that read `.agents/skills`) is the reference for what
 the rules leave out, and an agent loads it when it needs one of those options: `--tee`, `--max-lines`, `--names`,
-`--show-output` and `--fail-on-empty` in full; `dtk log` (`--full`, `--list`) and `dtk pipe`; how a build in a git work
+`--show-output` and `--fail-on-empty` in full; `dtk log` (`--full`, `--list`, `--filtered`) and `dtk pipe`; how a build in a git work
 tree lists only the warnings of changed files and how to list them all; the passthrough and raw-output notes; the flag
 table (`-q`, `-v`, `--show-log`; `--vv` is demoted in favour of `dtk log`); that test status lines carry the build
 warnings of the projects compiled in that run, so an up-to-date build reports none; and `dtk gain`.
@@ -126,7 +126,7 @@ four lines to the agent's context, when its working directory is in a .NET proje
 ```text
 dtk (DotnetTokenKiller) filters this project's dotnet commands; a hook runs `dotnet build|test|…` through it.
 - Run them plainly: dtk's output is already short and its last line is the verdict. Don't pipe it into `tail` or `grep`; `--max-lines N` caps it.
-- To see more of a run, or what a cap cut, use `dtk log build` / `dtk log test` (`--full` for all) instead of running it again.
+- To see what a cap cut, use `dtk log build --filtered` / `dtk log test --filtered`, not a re-run; `dtk log` is the raw output.
 - `dtk dotnet test --names` lists the tests that passed; `DTK_RAW=1` gives dotnet's own output.
 ```
 

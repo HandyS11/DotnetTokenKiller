@@ -179,7 +179,8 @@ internal static class CliConfigurator
             .WithExample("log")
             .WithExample("log", DotnetSubcommands.Build)
             .WithExample("log", "--list")
-            .WithExample("log", "--full");
+            .WithExample("log", "--full")
+            .WithExample("log", DotnetSubcommands.Test, "--filtered");
 
         config.AddCommand<ResetCommand>("reset")
             .WithDescription("Clear all tracking data")

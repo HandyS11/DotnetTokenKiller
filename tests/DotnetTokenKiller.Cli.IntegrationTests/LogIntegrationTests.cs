@@ -144,4 +144,92 @@ public sealed class LogIntegrationTests
         exitCode.Should().Be(1);
         output.Should().NotContain("warning CA1822");
     }
+
+    private static string TwelveFailures()
+    {
+        var body = string.Concat(Enumerable.Range(1, 12).Select(i =>
+            $"  Failed MyTests.T{i} [1 ms]\n  Error Message:\n   boom {i}\n  Stack Trace:\n"
+            + $"     at MyTests.T{i}() in /src/Tests.cs:line {i}\n\n"));
+        return body
+            + "Failed!  - Failed:    12, Passed:     9, Skipped:     0, Total:    21, Duration: 50 ms - Tests.dll (net10.0)\n";
+    }
+
+    [Fact]
+    public async Task LogFiltered_PrintsWhatTheRunPrintedWithoutACapAsync()
+    {
+        var capped = IntegrationTestHelper.NewIsolatedDir();
+        var (cappedRun, _) = await IntegrationTestHelper.RunDtkWithStdinInDirAsync(
+            capped, TwelveFailures(), "pipe", "test", "--exit-code", "1", "--max-lines", "6");
+        var (refiltered, refilteredExit) = await IntegrationTestHelper.RunDtkInDirAsync(
+            capped, "log", "test", "--filtered");
+
+        var uncapped = IntegrationTestHelper.NewIsolatedDir();
+        var (direct, _) = await IntegrationTestHelper.RunDtkWithStdinInDirAsync(
+            uncapped, TwelveFailures(), "pipe", "test", "--exit-code", "1");
+
+        var cappedLines = cappedRun.Split('\n');
+        cappedLines[0].Should().Be("FAILURES (12), one line each:");
+        cappedLines.Skip(1).Take(5).Should().Equal(
+            Enumerable.Range(1, 5).Select(i => $"  MyTests.T{i} — boom {i} (Tests.cs:{i})"));
+        cappedLines[6].Should().Be("… 7 more lines (dtk log test --filtered)");
+        refilteredExit.Should().Be(0);
+        refiltered.Should().Be(direct);
+        refiltered.TrimEnd('\n').Should().EndWith("dotnet test: 12 failed, 9 passed (1 project, 0.05s)");
+    }
+
+    [Fact]
+    public async Task LogFiltered_InterleavedAdapterLines_PrintsCleanMessagesAsync()
+    {
+        var fixture = await File.ReadAllTextAsync(Path.Combine(
+            AppContext.BaseDirectory, "Fixtures", "dotnet_test_twelve_failures_interleaved.txt"));
+        var lines = fixture.Split('\n');
+        var adapterLast = string.Join('\n', lines.Where(l => !l.StartsWith("[xUnit.net ", StringComparison.Ordinal))
+            .Concat(lines.Where(l => l.StartsWith("[xUnit.net ", StringComparison.Ordinal))));
+
+        var saved = IntegrationTestHelper.NewIsolatedDir();
+        await IntegrationTestHelper.RunDtkWithStdinInDirAsync(saved, fixture, "pipe", "test", "--exit-code", "1");
+        var (refiltered, _) = await IntegrationTestHelper.RunDtkInDirAsync(saved, "log", "test", "--filtered");
+
+        var wrapped = IntegrationTestHelper.NewIsolatedDir();
+        var (expected, _) = await IntegrationTestHelper.RunDtkWithStdinInDirAsync(
+            wrapped, adapterLast, "pipe", "test", "--exit-code", "1");
+
+        refiltered.Should().Be(expected).And.NotContain("xUnit.net");
+    }
+
+    [Fact]
+    public async Task LogFiltered_CompactListingUnderShowOutput_PointsAtTheCommandThatShowsTheOutputAsync()
+    {
+        var output = string.Join('\n', Enumerable.Range(1, 6).Select(i => $" captured line {i} of the test's output"));
+        var body = string.Concat(Enumerable.Range(1, 2).Select(i =>
+            $"  Failed MyTests.T{i} [1 ms]\n  Error Message:\n   boom {i}\n  Stack Trace:\n"
+            + $"     at MyTests.T{i}() in /src/Tests.cs:line {i}\n  Standard Output Messages:\n{output}\n\n"))
+            + "Failed!  - Failed:     2, Passed:     0, Skipped:     0, Total:     2, Duration: 50 ms - Tests.dll (net10.0)\n";
+        var dir = IntegrationTestHelper.NewIsolatedDir();
+
+        var (cappedRun, _) = await IntegrationTestHelper.RunDtkWithStdinInDirAsync(
+            dir, body, "pipe", "test", "--exit-code", "1", "--show-output", "--max-lines", "8");
+        var (refiltered, refilteredExit) = await IntegrationTestHelper.RunDtkInDirAsync(
+            dir, "log", "test", "--filtered", "--show-output");
+
+        cappedRun.Should().StartWith("FAILURES (2), one line each:\n")
+            .And.Contain("\n… one line per failure (dtk log test --filtered --show-output)\n")
+            .And.NotContain("captured line");
+        refilteredExit.Should().Be(0);
+        refiltered.Should().Contain("output:").And.Contain("captured line 1 of the test's output");
+    }
+
+    [Fact]
+    public async Task LogFiltered_WritesNoNewLogAsync()
+    {
+        var dir = IntegrationTestHelper.NewIsolatedDir();
+        await IntegrationTestHelper.RunDtkWithStdinInDirAsync(
+            dir, TwelveFailures(), "pipe", "test", "--exit-code", "1");
+
+        var (before, _) = await IntegrationTestHelper.RunDtkInDirAsync(dir, "log", "--list");
+        await IntegrationTestHelper.RunDtkInDirAsync(dir, "log", "test", "--filtered");
+        var (after, _) = await IntegrationTestHelper.RunDtkInDirAsync(dir, "log", "--list");
+
+        after.Should().Be(before);
+    }
 }

@@ -78,6 +78,22 @@ public class FilteredOutputPipelineTests
     }
 
     [Fact]
+    public async Task ProcessAsync_PassesTheCapToAContextualFilter()
+    {
+        var capped = new FakeContextualFilter(new FilterResult("ok"));
+        var uncapped = new FakeContextualFilter(new FilterResult("ok"));
+
+        await _sut.ProcessAsync(
+            ContextualRequest(capped, TestOptions.None) with { Options = new OutputOptions(MaxLines: 6) },
+            NullTeeSession.Instance);
+        await _sut.ProcessAsync(ContextualRequest(uncapped, TestOptions.None), NullTeeSession.Instance);
+
+        capped.ReceivedContext!.MaxLines.Should().Be(6);
+        capped.ReceivedContext.Arguments.Should().Equal("--filter", "X");
+        uncapped.ReceivedContext!.MaxLines.Should().Be(0);
+    }
+
+    [Fact]
     public async Task ProcessAsync_ReturnsNoTestsMatchedExitCode_WhenFailOnEmptyAndVerdictEmpty()
     {
         var filter = new FakeContextualFilter(new FilterResult("no tests", NoTestsMatched: true));
@@ -391,9 +407,201 @@ public class FilteredOutputPipelineTests
         await sut.ProcessAsync(request, SessionWithHint("[full output: /x.log]"));
 
         writer.ToString().Should().Be(
-            "line 1\nline 2\nline 3\n… 7 more lines (dtk log)\n"
+            "line 1\nline 2\nline 3\n… 7 more lines (dtk log build --filtered)\n"
             + "⚠ --tee: could not write out/raw.log: No space left on device\n"
             + "[full output: /x.log]\n✗ dotnet build: 1 error\n");
+    }
+
+    [Fact]
+    public async Task ProcessAsync_MaxLines_FilteredRun_FooterNamesTheFilteredLog()
+    {
+        _filter.Apply(Arg.Any<string>(), Arg.Any<int>())
+            .Returns(NumberedLines(10) + "✗ dotnet build: 1 error\n");
+        await using var writer = new StringWriter();
+        var sut = new FilteredOutputPipeline(_tracker, writer, _configProvider);
+        var request = Request(exitCode: 1, options: new OutputOptions(MaxLines: 3));
+
+        await sut.ProcessAsync(request, SessionWithHint("[full output: /x.log]"));
+
+        writer.ToString().Should().Be(
+            "line 1\nline 2\nline 3\n… 7 more lines (dtk log build --filtered)\n✗ dotnet build: 1 error\n");
+    }
+
+    [Fact]
+    public async Task ProcessAsync_MaxLines_FilteredMultiWordRun_FooterNamesItsSlug()
+    {
+        _filter.Apply(Arg.Any<string>(), Arg.Any<int>())
+            .Returns(NumberedLines(10) + "✗ dotnet list package: 1 error\n");
+        await using var writer = new StringWriter();
+        var sut = new FilteredOutputPipeline(_tracker, writer, _configProvider);
+        var request = Request(exitCode: 1, command: "dotnet list package", options: new OutputOptions(MaxLines: 3));
+
+        await sut.ProcessAsync(request, SessionWithHint("[full output: /x.log]"));
+
+        writer.ToString().Should().Contain("… 7 more lines (dtk log list package --filtered)\n");
+    }
+
+    [Theory]
+    [InlineData("dotnet stryker")]
+    [InlineData("dotnet jb cleanupcode")]
+    public async Task ProcessAsync_MaxLines_SnapshotOrReportFilter_FooterKeepsPlainDtkLog(string command)
+    {
+        _filter.Apply(Arg.Any<string>(), Arg.Any<int>())
+            .Returns(NumberedLines(10) + "✗ " + command + ": 1 error\n");
+        await using var writer = new StringWriter();
+        var sut = new FilteredOutputPipeline(_tracker, writer, _configProvider);
+        var request = Request(exitCode: 1, command: command, options: new OutputOptions(MaxLines: 3));
+
+        await sut.ProcessAsync(request, SessionWithHint("[full output: /x.log]"));
+
+        writer.ToString().Should().Contain("… 7 more lines (dtk log)\n");
+    }
+
+    [Fact]
+    public async Task ProcessAsync_MaxLines_FromSavedLog_FooterSaysRerunWithoutMaxLines()
+    {
+        // The reader is already in dtk log … --filtered: the same command without the cap prints the cut lines.
+        _filter.Apply(Arg.Any<string>(), Arg.Any<int>())
+            .Returns(NumberedLines(10) + "✗ dotnet build: 1 error\n");
+        await using var writer = new StringWriter();
+        var sut = new FilteredOutputPipeline(_tracker, writer, _configProvider);
+        var request = Request(exitCode: 1, options: new OutputOptions(MaxLines: 3)) with { FromSavedLog = true };
+
+        await sut.ProcessAsync(request, NullTeeSession.Instance);
+
+        writer.ToString().Should().Be(
+            "line 1\nline 2\nline 3\n… 7 more lines (rerun without --max-lines)\n✗ dotnet build: 1 error\n");
+    }
+
+    [Fact]
+    public async Task ProcessAsync_MaxLines_FromSavedTestLogWithOptions_FooterSaysRerunWithoutMaxLines()
+    {
+        var filter = new FakeContextualFilter(new FilterResult(NumberedLines(10) + "✗ dotnet test: 1 failed\n"));
+        await using var writer = new StringWriter();
+        var sut = new FilteredOutputPipeline(_tracker, writer, _configProvider);
+        var request = ContextualRequest(filter, new TestOptions(Names: true, ShowOutput: true), 1) with
+        {
+            Options = new OutputOptions(MaxLines: 3),
+            FromSavedLog = true
+        };
+
+        await sut.ProcessAsync(request, NullTeeSession.Instance);
+
+        writer.ToString().Should().Contain("… 7 more lines (rerun without --max-lines)\n");
+    }
+
+    [Theory]
+    [InlineData(true, false, "… 7 more lines (dtk log test --filtered --names)")]
+    [InlineData(false, true, "… 7 more lines (dtk log test --filtered --show-output)")]
+    [InlineData(true, true, "… 7 more lines (dtk log test --filtered --names --show-output)")]
+    [InlineData(false, false, "… 7 more lines (dtk log test --filtered)")]
+    public async Task ProcessAsync_MaxLines_TestOptions_FooterCarriesThem(bool names, bool showOutput, string footer)
+    {
+        var filter = new FakeContextualFilter(new FilterResult(NumberedLines(10) + "✗ dotnet test: 1 failed\n"));
+        await using var writer = new StringWriter();
+        var sut = new FilteredOutputPipeline(_tracker, writer, _configProvider);
+        var request = ContextualRequest(filter, new TestOptions(Names: names, ShowOutput: showOutput), 1) with
+        {
+            Options = new OutputOptions(MaxLines: 3)
+        };
+
+        await sut.ProcessAsync(request, SessionWithHint("[full output: /x.log]"));
+
+        writer.ToString().Should().Be($"line 1\nline 2\nline 3\n{footer}\n✗ dotnet test: 1 failed\n");
+    }
+
+    [Fact]
+    public async Task ProcessAsync_MaxLines_BuildWithTestOptionsInItsContext_FooterIsUnaffected()
+    {
+        var filter = new FakeContextualFilter(new FilterResult(NumberedLines(10) + "✗ dotnet build: 1 error\n"));
+        await using var writer = new StringWriter();
+        var sut = new FilteredOutputPipeline(_tracker, writer, _configProvider);
+        var request = Request(exitCode: 1, options: new OutputOptions(MaxLines: 3)) with
+        {
+            Filter = filter,
+            Context = new FilterContext { Test = new TestOptions(Names: true, ShowOutput: true) }
+        };
+
+        await sut.ProcessAsync(request, SessionWithHint("[full output: /x.log]"));
+
+        writer.ToString().Should().Contain("… 7 more lines (dtk log build --filtered)\n");
+    }
+
+    private const string CondensedListing =
+        "FAILURES (2), one line each:\n  MyTests.A — boom (Test.cs:1)\n  MyTests.B — boom (Test.cs:2)\n"
+        + "✗ dotnet test: 2 failed, 0 passed (1 project, 0.01s)\n";
+
+    [Fact]
+    public async Task ProcessAsync_CondensedResultThatFits_GetsAPointerLineBeforeTheStatusLine()
+    {
+        var filter = new FakeContextualFilter(new FilterResult(CondensedListing) { Condensed = true });
+        await using var writer = new StringWriter();
+        var sut = new FilteredOutputPipeline(_tracker, writer, _configProvider);
+        var request = ContextualRequest(filter, TestOptions.None, 1) with
+        {
+            Options = new OutputOptions(MaxLines: 3)
+        };
+
+        await sut.ProcessAsync(request, SessionWithHint("[full output: /x.log]"));
+
+        writer.ToString().Should().Be(
+            "FAILURES (2), one line each:\n  MyTests.A — boom (Test.cs:1)\n  MyTests.B — boom (Test.cs:2)\n"
+            + "… one line per failure (dtk log test --filtered)\n"
+            + "✗ dotnet test: 2 failed, 0 passed (1 project, 0.01s)\n");
+    }
+
+    [Fact]
+    public async Task ProcessAsync_CondensedResultThatIsCut_GetsOnlyTheCapFooter()
+    {
+        var filter = new FakeContextualFilter(new FilterResult(CondensedListing) { Condensed = true });
+        await using var writer = new StringWriter();
+        var sut = new FilteredOutputPipeline(_tracker, writer, _configProvider);
+        var request = ContextualRequest(filter, TestOptions.None, 1) with
+        {
+            Options = new OutputOptions(MaxLines: 2)
+        };
+
+        await sut.ProcessAsync(request, SessionWithHint("[full output: /x.log]"));
+
+        writer.ToString().Should().Be(
+            "FAILURES (2), one line each:\n  MyTests.A — boom (Test.cs:1)\n"
+            + "… 1 more line (dtk log test --filtered)\n"
+            + "✗ dotnet test: 2 failed, 0 passed (1 project, 0.01s)\n");
+    }
+
+    [Fact]
+    public async Task ProcessAsync_CondensedResultWithNoLog_PointerSaysRerunWithoutMaxLines()
+    {
+        var filter = new FakeContextualFilter(new FilterResult(CondensedListing) { Condensed = true });
+        await using var writer = new StringWriter();
+        var sut = new FilteredOutputPipeline(_tracker, writer, _configProvider);
+        var request = ContextualRequest(filter, TestOptions.None, 1) with
+        {
+            Options = new OutputOptions(MaxLines: 3)
+        };
+
+        await sut.ProcessAsync(request, NullTeeSession.Instance);
+
+        writer.ToString().Should().Contain(
+            "  MyTests.B — boom (Test.cs:2)\n… one line per failure (rerun without --max-lines)\n✗ dotnet test:");
+    }
+
+    [Fact]
+    public async Task ProcessAsync_Notes_GoBeforeTheTeeWarningAndTheStatusLine()
+    {
+        _filter.Apply(Arg.Any<string>(), Arg.Any<int>()).Returns("a\n✗ dotnet build: 1 error\n");
+        await using var writer = new StringWriter();
+        var sut = new FilteredOutputPipeline(_tracker, writer, _configProvider);
+        var request = Request(exitCode: 1, options: new OutputOptions(TeePath: "out/raw.log")) with
+        {
+            Notes = ["⚠ note one", "⚠ note two"],
+            RawCopyFailure = "disk"
+        };
+
+        await sut.ProcessAsync(request, SessionWithHint("[full output: /x.log]"));
+
+        writer.ToString().Should().Be(
+            "a\n⚠ note one\n⚠ note two\n⚠ --tee: could not write out/raw.log: disk\n✗ dotnet build: 1 error\n");
     }
 
     [Fact]

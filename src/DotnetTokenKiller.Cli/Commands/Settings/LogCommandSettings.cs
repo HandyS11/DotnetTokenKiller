@@ -6,7 +6,9 @@ namespace DotnetTokenKiller.Cli.Commands.Settings;
 /// <summary>Settings for the <c>log</c> command.</summary>
 /// <remarks>
 /// Deliberately not derived from <see cref="OutputDisplaySettings"/>: those flags describe how a
-/// filtered run presents itself, and none of them apply to retrieving output from disk.
+/// filtered run presents itself, and most of them do not apply to retrieving output from disk. Three
+/// of them do under <c>--filtered</c> (<c>--max-lines</c>, <c>--names</c>, <c>--show-output</c>), and
+/// are declared here again, validated in <c>LogCommand.RunAsync</c> like the rest.
 /// Deliberately has no <see cref="CommandSettings.Validate"/> override, either: Spectre catches the
 /// <c>CommandRuntimeException</c> a failed <c>Validate</c> throws internally and exits with -1 (255
 /// on Linux), bypassing <c>Program.cs</c>'s catch block entirely — which would make a
@@ -47,4 +49,25 @@ internal sealed class LogCommandSettings : CommandSettings
     [CommandOption("--all")]
     [Description("Include logs from every project, not just this directory")]
     public bool All { get; init; }
+
+    /// <summary>Gets a value indicating whether to print the saved run through its filter again.</summary>
+    [CommandOption("--filtered")]
+    [Description("Print the saved run through its filter again, with the exit code it recorded")]
+    public bool Filtered { get; init; }
+
+    /// <summary>Gets the most lines of filtered output to print under <c>--filtered</c>, or 0 for no limit.</summary>
+    [CommandOption("--max-lines <N>")]
+    [Description("With --filtered: print at most N lines of filtered output (0: no limit)")]
+    [DefaultValue(0)]
+    public int MaxLines { get; init; }
+
+    /// <summary>Gets a value indicating whether <c>--filtered</c> lists the passed tests too.</summary>
+    [CommandOption("--names")]
+    [Description("With --filtered, for a test log: list the tests that passed")]
+    public bool Names { get; init; }
+
+    /// <summary>Gets a value indicating whether <c>--filtered</c> shows a failing test's console output.</summary>
+    [CommandOption("--show-output")]
+    [Description("With --filtered, for a test log: show each failing test's console output")]
+    public bool ShowOutput { get; init; }
 }

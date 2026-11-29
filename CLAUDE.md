@@ -145,7 +145,17 @@ machine-readable) refuses `--tee` and `--fail-on-empty` (exit 1 before the child
 options with a stderr warning. `--tee` is `IRawOutputCopy`: created or truncated before the child starts (an existing
 file keeps its mode, a new one is owner-only on POSIX), failing the run before it starts when it cannot be created,
 and a secondary writer, so a mid-run failure only adds a `⚠ --tee:` line. `--max-lines` is `OutputCap`, applied last in
-`FilteredOutputPipeline`, which never counts the status line. `--fail-on-empty` makes the run exit 8 (the filter
+`FilteredOutputPipeline`, which never counts the status line; `FilterContext.MaxLines` lets `DotnetTestFilter` list a failing
+run's failures one line each (`FAILURES (N), one line each:`) when `OutputCap` would cut it. The cap footer names
+`dtk log <slug> --filtered`, or plain `dtk log` for a fallback, a faulted filter or `DotnetSubcommands.NotRefilterableFromLog`
+(`stryker`, `jb cleanupcode`: they read a snapshot or a report file the log lacks). `CapFooterTarget` always names a
+command that prints what was cut: a test run's target carries its `--names`/`--show-output`; a `FromSavedLog` request's
+is `rerun without --max-lines`, whatever `--index`/`--all` it used; a `FilterResult.Condensed` listing (set only when a
+first rendering wrote a failure listing) that `OutputCap` did not cut gets `… one line per failure (<target>)` in the
+footer's place, uncounted. `dtk log <slug> --filtered` is
+`LogRefilterUseCase`: the log's own exit code and arguments, a `Pipe`-source record, no tee log. `LogCommand` takes
+the filter from the entry's file slug, and only the arguments from the header's command line (none if it cannot be
+split again, as with a target holding a space). `--fail-on-empty` makes the run exit 8 (the filter
 reports the verdict in its `FilterResult`; the exit code is settled once, before the tee log header and the tracked
 `Success`), and fails closed: a zero-exit run whose output dtk cannot read (raw-tail fallback, faulted filter, or
 localized output, which `DotnetTestFilter` reports as no test matched) also exits 8; an MTP all-skipped session is reported `⚠ … no test ran (exit 8)`, not as empty. `--names` injects

@@ -177,6 +177,15 @@ public sealed class DotnetProjectDetectorTests : IDisposable
         IntegrationInstructions.AgentRuleBullets.Split('\n').Should().OnlyContain(line => line.StartsWith("- "));
     }
 
+    [Fact]
+    public void AgentRules_SecondRule_NamesTheFilteredLog()
+    {
+        var second = IntegrationInstructions.AgentRuleBullets.Split('\n')[1];
+
+        second.Should().Contain("dtk log test --filtered");
+        second.Length.Should().BeLessThanOrEqualTo(127);
+    }
+
     private void Write(string relative)
     {
         var path = Path.Combine(_root, relative);

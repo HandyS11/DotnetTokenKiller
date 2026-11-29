@@ -982,6 +982,28 @@
       "savingsPercent": 87.8
     },
     {
+      "id": "test/twelve-failures",
+      "fixture": "dotnet_test_twelve_failures.txt",
+      "filterKey": "test",
+      "exitCode": 1,
+      "rawBytes": 9937,
+      "rawTokens": 2309,
+      "filteredTokens": 827,
+      "savedTokens": 1482,
+      "savingsPercent": 64.2
+    },
+    {
+      "id": "test/twelve-failures-interleaved",
+      "fixture": "dotnet_test_twelve_failures_interleaved.txt",
+      "filterKey": "test",
+      "exitCode": 1,
+      "rawBytes": 9935,
+      "rawTokens": 2308,
+      "filteredTokens": 826,
+      "savedTokens": 1482,
+      "savingsPercent": 64.2
+    },
+    {
       "id": "test/unknown-switch",
       "fixture": "dotnet_test_unknown_switch.txt",
       "filterKey": "test",

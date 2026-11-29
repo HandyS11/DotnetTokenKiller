@@ -49,4 +49,16 @@ public sealed record FilteredOutputRequest(
     /// status line; it never changes the exit code or the filtered output.
     /// </summary>
     public string? RawCopyFailure { get; init; }
+
+    /// <summary>
+    /// Whether <see cref="RawOutput"/> is a saved tee log's body being filtered again, not output dtk just
+    /// received.
+    /// </summary>
+    public bool FromSavedLog { get; init; }
+
+    /// <summary>
+    /// Lines written one per line after the output is capped and before the <c>--tee</c> warning, the log hint
+    /// and the status line. They are never counted or cut.
+    /// </summary>
+    public IReadOnlyList<string> Notes { get; init; } = [];
 }

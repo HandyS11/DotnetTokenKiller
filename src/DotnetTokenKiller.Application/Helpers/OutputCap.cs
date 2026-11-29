@@ -24,23 +24,13 @@ public static class OutputCap
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(footerTarget);
 
-        if (maxLines <= 0)
+        if (maxLines <= 0 || BodyLineCount(text) <= maxLines)
         {
             return text;
         }
 
-        var lines = text.Split('\n').Select(l => l.TrimEnd('\r')).ToList();
-        if (lines[^1].Length == 0)
-        {
-            lines.RemoveAt(lines.Count - 1);
-        }
-
+        var lines = SplitLines(text);
         var bodyCount = lines.Count - 1;
-        if (bodyCount <= maxLines)
-        {
-            return text;
-        }
-
         var hidden = bodyCount - maxLines;
         var sb = new StringBuilder();
         foreach (var line in lines.Take(maxLines))
@@ -51,5 +41,29 @@ public static class OutputCap
         sb.Append(string.Create(CultureInfo.InvariantCulture,
             $"… {hidden} more line{(hidden == 1 ? "" : "s")} ({footerTarget})\n"));
         return sb.Append(lines[^1]).Append('\n').ToString();
+    }
+
+    /// <summary>Counts the lines before the last line, the way <see cref="Truncate"/> counts them.</summary>
+    /// <param name="text">The output text; its last line is the status line.</param>
+    /// <returns>
+    /// The number of lines before the last one: the text split on <c>\n</c>, a trailing empty line dropped and
+    /// <c>\r</c> ignored; zero for empty text.
+    /// </returns>
+    public static int BodyLineCount(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+
+        return Math.Max(0, SplitLines(text).Count - 1);
+    }
+
+    private static List<string> SplitLines(string text)
+    {
+        var lines = text.Split('\n').Select(l => l.TrimEnd('\r')).ToList();
+        if (lines[^1].Length == 0)
+        {
+            lines.RemoveAt(lines.Count - 1);
+        }
+
+        return lines;
     }
 }

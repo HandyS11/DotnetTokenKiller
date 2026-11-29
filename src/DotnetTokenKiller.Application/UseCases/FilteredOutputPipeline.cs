@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using DotnetTokenKiller.Application.Helpers;
+using DotnetTokenKiller.Domain;
 using DotnetTokenKiller.Domain.Configuration;
 using DotnetTokenKiller.Domain.Execution;
 using DotnetTokenKiller.Domain.Filters;
@@ -99,7 +100,7 @@ public sealed class FilteredOutputPipeline(
         var stripped = AnsiStrip.Strip(request.RawOutput);
 
         var (result, filterFaulted) =
-            await ApplyFilterSafelyAsync(request, stripped, options.VerbosityLevel).ConfigureAwait(false);
+            await ApplyFilterSafelyAsync(request, stripped, options).ConfigureAwait(false);
         var filtered = result.Output;
         var fallback = filterFaulted || string.IsNullOrWhiteSpace(filtered);
 
@@ -117,8 +118,6 @@ public sealed class FilteredOutputPipeline(
         var logHint = await FinalizeTeeAsync(session, exitCode, cancellationToken).ConfigureAwait(false);
 
         var shownLogHint = options.ShowLogHint ? logHint : null;
-        var footerTarget = logHint is null ? "rerun without --max-lines" : "dtk log";
-
         // A filtered run never prints nothing, whatever the exit code, and the last line of every
         // filtered run is its single status line. A faulted filter is checked first: its raw text is
         // shown whole (not cut to a tail) and the run is FilterFaulted even when that text is empty.
@@ -140,9 +139,15 @@ public sealed class FilteredOutputPipeline(
             outcome = RunOutcome.Filtered;
         }
 
-        // Capped before the --tee warning and the hint go in, so neither is ever counted or cut: tail, footer,
-        // warning, hint, status.
-        filtered = OutputCap.Truncate(filtered, options.MaxLines, footerTarget);
+        // Capped before the --tee warning and the hint go in, so neither is ever counted or cut: body, cap footer
+        // (or a compact listing's pointer line), notes, --tee warning, log hint, status.
+        filtered = Cap(filtered, options.MaxLines, CapFooterTarget(request, outcome, logHint),
+            result.Condensed && outcome == RunOutcome.Filtered);
+        foreach (var note in request.Notes)
+        {
+            filtered = InsertBeforeLastLine(filtered, note);
+        }
+
         if (request.RawCopyFailure is { } rawCopyFailure)
         {
             // Shown under --quiet too: the user asked for this evidence, and it is incomplete.
@@ -176,6 +181,59 @@ public sealed class FilteredOutputPipeline(
     }
 
     /// <summary>
+    /// Caps the output with <see cref="OutputCap"/>; a compact failure listing the cap left whole still has a fuller
+    /// form, so one line where the footer would be says where it is. A cut listing's footer already does, and
+    /// neither line counts against the cap.
+    /// </summary>
+    /// <param name="text">The output; its last line is the status line.</param>
+    /// <param name="maxLines">The cap; zero or less turns it off.</param>
+    /// <param name="footerTarget">What the footer or the pointer line names, from <see cref="CapFooterTarget"/>.</param>
+    /// <param name="condensed">Whether the filter returned its compact failure listing.</param>
+    /// <returns>The capped text, or the whole text with the pointer line before its status line.</returns>
+    private static string Cap(string text, int maxLines, string footerTarget, bool condensed)
+    {
+        // Only a cap makes a listing compact; without one there is no fuller form to point to.
+        if (!condensed || maxLines <= 0 || OutputCap.BodyLineCount(text) > maxLines)
+        {
+            return OutputCap.Truncate(text, maxLines, footerTarget);
+        }
+
+        return InsertBeforeLastLine(text, $"… one line per failure ({footerTarget})");
+    }
+
+    /// <summary>
+    /// What the cap's footer, or a compact listing's pointer line, points to: <c>dtk log &lt;slug&gt; --filtered</c>,
+    /// with the run's <c>--names</c> and <c>--show-output</c>, when the cut text can be printed again from the saved
+    /// log; plain <c>dtk log</c> when only the raw output is useful (a fallback or faulted filter, or a filter that
+    /// needs more than its text); and a rerun when no log was kept or the text already is a saved log's, whatever
+    /// log the re-read selected.
+    /// </summary>
+    /// <param name="request">The run; its slug names the log and <see cref="FilteredOutputRequest.FromSavedLog"/> says the text came from one.</param>
+    /// <param name="outcome">How the output was produced.</param>
+    /// <param name="logHint">The hint of the log kept for this run, or <see langword="null"/> when none was.</param>
+    /// <returns>The text between the footer's parentheses.</returns>
+    private static string CapFooterTarget(FilteredOutputRequest request, RunOutcome outcome, string? logHint)
+    {
+        if (logHint is null || request.FromSavedLog)
+        {
+            return "rerun without --max-lines";
+        }
+
+        if (outcome != RunOutcome.Filtered || DotnetSubcommands.NotRefilterableFromLog.Contains(request.CommandSlug))
+        {
+            return "dtk log";
+        }
+
+        // The options that add lines to a test run's output; a re-read without them would not print those lines.
+        var test = request.Context.Test;
+        var names = test.Names ? " --names" : string.Empty;
+        var showOutput = test.ShowOutput ? " --show-output" : string.Empty;
+        return request.CommandSlug == DotnetSubcommands.Test
+            ? $"dtk log {request.CommandSlug} --filtered{names}{showOutput}"
+            : $"dtk log {request.CommandSlug} --filtered";
+    }
+
+    /// <summary>
     /// Ends a run whose <c>--tee</c> copy cannot be created before it starts: writes the run's only line, naming
     /// the path and the reason, with the glyph rules every filtered run's output follows, and returns the exit
     /// code the run must end with.
@@ -197,7 +255,7 @@ public sealed class FilteredOutputPipeline(
     /// <summary>Applies the filter, falling back to raw output if the filter throws (never breaks the workflow).</summary>
     /// <param name="request">The request whose filter, exit code and context are used.</param>
     /// <param name="stripped">The ANSI-stripped command output.</param>
-    /// <param name="verbosityLevel">Verbosity level controlling diagnostic output.</param>
+    /// <param name="options">The normalized output options: verbosity for diagnostics, and the line cap the filter is told.</param>
     /// <returns>
     /// The filtered output and whether the filter threw. A faulted filter yields the stripped
     /// output unchanged.
@@ -205,12 +263,13 @@ public sealed class FilteredOutputPipeline(
     private async Task<(FilterResult Result, bool Faulted)> ApplyFilterSafelyAsync(
         FilteredOutputRequest request,
         string stripped,
-        int verbosityLevel)
+        OutputOptions options)
     {
+        var verbosityLevel = options.VerbosityLevel;
         try
         {
             var result = request.Filter is IContextualOutputFilter contextual
-                ? contextual.Apply(stripped, request.ExitCode, request.Context)
+                ? contextual.Apply(stripped, request.ExitCode, request.Context with { MaxLines = options.MaxLines })
                 : new FilterResult(request.Filter.Apply(stripped, request.ExitCode));
             return (result, false);
         }
