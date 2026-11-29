@@ -87,15 +87,72 @@ public class PipeCommandTests
         filter.Seen.Should().Be(new TestOptions(FailOnEmpty: true));
     }
 
+    [Fact]
+    public async Task Pipe_WithoutExitCode_TellsTheFilterTheCodeWasNotGivenAsync()
+    {
+        var console = new TestConsole();
+        var filter = new RecordingFilter();
+        var command = CreateCommand(console, isRedirected: true, filter);
+
+        var exitCode = await command.RunAsync(new PipeCommandSettings { Subcommand = ["test"] }, CancellationToken.None);
+
+        exitCode.Should().Be(0);
+        filter.SeenExitCode.Should().Be(0);
+        filter.SeenContext!.ExitCodeGiven.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("0", 0)]
+    [InlineData("1", 1)]
+    [InlineData("2", 2)]
+    public async Task Pipe_WithExitCode_PassesItAsGivenAsync(string text, int expected)
+    {
+        var console = new TestConsole();
+        var filter = new RecordingFilter();
+        var command = CreateCommand(console, isRedirected: true, filter);
+
+        var exitCode = await command.RunAsync(
+            new PipeCommandSettings { Subcommand = ["test"], ExitCode = text }, CancellationToken.None);
+
+        exitCode.Should().Be(expected);
+        filter.SeenExitCode.Should().Be(expected);
+        filter.SeenContext!.ExitCodeGiven.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("abc")]
+    [InlineData("")]
+    [InlineData("1.5")]
+    [InlineData("99999999999")]
+    public async Task Pipe_NonNumericExitCode_IsUsageErrorAsync(string text)
+    {
+        var console = new TestConsole();
+        var filter = new RecordingFilter();
+        var command = CreateCommand(console, isRedirected: true, filter);
+
+        var exitCode = await command.RunAsync(
+            new PipeCommandSettings { Subcommand = ["test"], ExitCode = text }, CancellationToken.None);
+
+        exitCode.Should().Be(ExitCodes.UsageError);
+        console.Output.Should().Contain("--exit-code needs a number");
+        filter.SeenContext.Should().BeNull();
+    }
+
     private sealed class RecordingFilter : IContextualOutputFilter
     {
         public TestOptions? Seen { get; private set; }
+
+        public FilterContext? SeenContext { get; private set; }
+
+        public int? SeenExitCode { get; private set; }
 
         public string Apply(string strippedOutput, int exitCode) => strippedOutput;
 
         public FilterResult Apply(string strippedOutput, int exitCode, FilterContext context)
         {
             Seen = context.Test;
+            SeenContext = context;
+            SeenExitCode = exitCode;
             return new FilterResult(strippedOutput);
         }
     }

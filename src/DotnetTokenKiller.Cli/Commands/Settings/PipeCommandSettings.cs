@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using DotnetTokenKiller.Domain.Filters;
 using Spectre.Console.Cli;
 
@@ -14,14 +15,33 @@ internal sealed class PipeCommandSettings : OutputDisplaySettings
 
     /// <summary>Gets the exit code of the command that produced the piped output.</summary>
     /// <remarks>
-    /// A shell pipe cannot give dtk the producing command's status, and every filter treats the
-    /// exit code as the sole source of the success/failure verdict. Defaulting to 0 means the plain
-    /// pipe form is honest only about success; pass this explicitly for an accurate verdict.
+    /// A shell pipe cannot give dtk the producing command's status. Read as text so that an absent option is
+    /// <see langword="null"/>, not a known 0: filters then get 0 but are told it was not given
+    /// (<see cref="FilterContext.ExitCodeGiven"/>). Pass it explicitly for an accurate verdict.
     /// </remarks>
-    [CommandOption("--exit-code")]
-    [Description("Exit code of the command that produced the output (default 0)")]
-    [DefaultValue(0)]
-    public int ExitCode { get; init; }
+    [CommandOption("--exit-code <CODE>")]
+    [Description("Exit code of the command that produced the output")]
+    public string? ExitCode { get; init; }
+
+    /// <summary>Reads <see cref="ExitCode"/> as a number.</summary>
+    /// <param name="exitCode"><see langword="null"/> when the option is absent, else the number.</param>
+    /// <returns><see langword="false"/> when the option was given but is not an integer.</returns>
+    public bool TryGetExitCode(out int? exitCode)
+    {
+        exitCode = null;
+        if (ExitCode is null)
+        {
+            return true;
+        }
+
+        if (!int.TryParse(ExitCode, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+        {
+            return false;
+        }
+
+        exitCode = parsed;
+        return true;
+    }
 
     /// <summary>Gets a value indicating whether to list the test names.</summary>
     [CommandOption("--names")]
