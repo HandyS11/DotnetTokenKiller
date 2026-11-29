@@ -5,15 +5,13 @@ using FluentAssertions;
 
 namespace DotnetTokenKiller.Application.Tests.Integration.Hooks;
 
-public sealed class RtkRewriteRaceTests
+public sealed partial class RtkRewriteRaceTests
 {
     private const string Command = "dotnet build; git status";
     private const string DtkRewrite = "dtk dotnet build; git status";
     private const string Merged = "dtk dotnet build; rtk git status";
 
-    private static readonly Regex UnwrappedBuild = new("(?<!dtk )dotnet build");
-
-    private static string Dtk(string command) => UnwrappedBuild.Replace(command, "dtk dotnet build");
+    private static string Dtk(string command) => UnwrappedBuild().Replace(command, "dtk dotnet build");
 
     [Fact]
     public void MergedCommand_BothRewrite_ReturnsRtksRewriteOfDtks()
@@ -112,4 +110,7 @@ public sealed class RtkRewriteRaceTests
         output["permissionDecisionReason"]!.GetValue<string>().Should().Be(
             RtkRewriteRace.ReasonLead + "dtk dotnet build\n(rtk also rewrites dotnet commands: run 'dtk init claude' again so it leaves them to dtk.)");
     }
+
+    [GeneratedRegex("(?<!dtk )dotnet build")]
+    private static partial Regex UnwrappedBuild();
 }

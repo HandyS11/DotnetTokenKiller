@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-11-29
+
 ### Added
 
 - `dtk gain --json` adds `TotalBaselineTokens`, `EstimatedBaselineRuns`, `MedianInputTokens`, `MedianOutputTokens`,
@@ -24,10 +26,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - `dtk gain` leads with `Read without dtk`: what the reader of each run would have received, the last N lines under
-  `--max-lines N`, otherwise the raw output, and never more than 8,000 tokens, capped or not. It keeps the raw total as `dotnet printed`, adds
-  `Typical run` (the median run), and reports net savings: a command whose verdict lines outweigh its output shows a
-  negative figure and no percentage. The table's `Avg%` column is now `Saved%`, the row's net saving over its
-  baseline. The percentages in the README and the docs now describe compression of dotnet's output.
+  `--max-lines N`, otherwise the raw output, and never more than 8,000 tokens, capped or not. It keeps the raw total
+  as `dotnet printed`, adds `Typical run` (the median run), and reports net savings: a command whose verdict lines
+  outweigh its output shows a negative figure and no percentage. The table's `Avg%` column is now `Saved%`, the row's
+  net saving over its baseline. The percentages in the README and the docs now describe compression of dotnet's
+  output.
 - A failing `dotnet test` run that `--max-lines` would cut lists its failures first, one line each (`FAILURES (12), one
   line each:`), so a cap keeps as many different failures as fit instead of the first few in full.
 - The cap footer reads `… 7 more lines (dtk log test --filtered)` (`dtk log` still for `stryker` and `jb cleanupcode`,
@@ -37,7 +40,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   failure (dtk log test --filtered)`. The hidden-warnings hint reads `N warnings in unchanged files
   not shown (dtk log build --filtered)`, and the second agent rule and the skill name `--filtered` instead of a
   `dtk log … --full | dtk pipe …` pipe. `dtk init <provider> --uninstall` still recognises the old wording as dtk's
-  own in the Cursor, Devin and Aider files that 0.13.0, and any later release that still had it, wrote.
+  own in the Cursor, Devin and Aider files that 0.13.0 wrote.
 - The agent hooks turn `dotnet test | tail -20` and `| head -5` (also `-n N`, `--lines N`) into
   `dtk dotnet test --max-lines 20`, dropping the pipe. The command now exits with dotnet's code, so
   `dotnet build | tail -5 && git add .` stops on a failure, which it did not before (`tail`'s exit code hid it). `tail`
@@ -45,16 +48,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   an explicit `dtk dotnet test | tail -20` (or `dtk <subcommand> … | tail -N`) is converted the same way; with
   `DTK_RAW` on, nothing is converted.
 - A clean `dotnet build`, `publish` or `pack` now states its counts, `✓ dotnet build: 0 errors, 0 warnings (15
-  projects, 16.26s)`, when MSBuild's own summary declared both (`dotnet build` prints it; `publish` and `pack` only with `-clp:Summary`), so
-  an agent checking for zero warnings need not read the raw log.
+  projects, 16.26s)`, when MSBuild's own summary declared both (`dotnet build` prints it; `publish` and `pack` only
+  with `-clp:Summary`), so an agent checking for zero warnings need not read the raw log. The counts are this build's:
+  MSBuild repeats no warning of a project that is up to date, so `--no-incremental` gives the full count.
 - A passing `dotnet test` run that built its projects and raised no warning now ends its status line with `· 0 build
   warnings`, as a run with warnings ends with their count. A `--no-build` run, which has no build to speak for, adds
   nothing.
 - A failing `dotnet test` run lists the failures that share a message and a location (a failure without a location is
-  never grouped) once, `40 failed the same way:
-  A.T1, A.T2, A.T3 +37 more`, largest group first, so the 15-entry limit goes to failures that differ instead of to
-  copies of one exception. Under `--show-output` they must also share their output. `+N more failures` counts the
-  tests the entries shown do not cover.
+  never grouped) once, `40 failed the same way: A.T1, A.T2, A.T3 +37 more`, largest group first, so the 15-entry limit
+  goes to failures that differ instead of to copies of one exception. A group names every test while the run has at
+  most 15 failures, and above that the first three and `+N more`. Under `--show-output` they must also share their
+  output. `+N more failures` counts the tests the entries shown do not cover.
 - `--names` lists one test per line, indented under its class line (`✓ Ns.ParserTests (2):`, then `  Parses_Empty`,
   `  Parses ×4`), so `grep` finds a single test and `--max-lines` caps the list by names instead of by classes.
 
@@ -536,7 +540,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - JSON configuration support.
 - Packaging as a .NET tool (`dotnet tool install DotnetTokenKiller`).
 
-[Unreleased]: https://github.com/HandyS11/DotnetTokenKiller/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/HandyS11/DotnetTokenKiller/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/HandyS11/DotnetTokenKiller/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/HandyS11/DotnetTokenKiller/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/HandyS11/DotnetTokenKiller/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/HandyS11/DotnetTokenKiller/compare/v0.10.0...v0.11.0
