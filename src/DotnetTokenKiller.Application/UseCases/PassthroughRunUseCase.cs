@@ -236,7 +236,8 @@ public sealed class PassthroughRunUseCase(
                 elapsed)
             {
                 Success = exitCode == 0,
-                Outcome = outcome
+                Outcome = outcome,
+                BaselineTokens = tokens
             };
 
             await tracker.RecordAsync(record, cancellationToken).ConfigureAwait(false);

@@ -28,7 +28,8 @@ public sealed class PendingRecordJournalTests : IDisposable
         {
             Success = false,
             Outcome = RunOutcome.RawTailFallback,
-            Source = RunSource.Pipe
+            Source = RunSource.Pipe,
+            BaselineTokens = 120
         };
 
     [Fact]
@@ -221,6 +222,54 @@ public sealed class PendingRecordJournalTests : IDisposable
         outcome.Should().Be(new FoldOutcome(true, 1, 1));
         committed.Should().ContainSingle();
         journal.Count().Should().Be(0);
+    }
+
+    /// <summary>
+    /// The twelve keys a 0.13.0 dtk writes (<c>Version</c> and the eleven data properties), in the order it writes
+    /// them.
+    /// </summary>
+    private const string ReleasedRecordJson =
+        "\"Version\":1,\"Timestamp\":\"2026-11-20T10:00:00.0000000+00:00\",\"Command\":\"build\"," +
+        "\"ProjectPath\":\"/proj\",\"InputTokens\":1000,\"OutputTokens\":150,\"SavedTokens\":850," +
+        "\"SavingsPercentage\":85,\"ExecutionTimeMs\":500,\"Success\":true,\"Outcome\":\"Filtered\"," +
+        "\"Source\":\"Run\"";
+
+    [Fact]
+    public async Task FoldAsync_FileWithoutBaselineTokens_FoldsWithANullBaseline()
+    {
+        var journal = Journal;
+        Directory.CreateDirectory(PendingDir);
+        await File.WriteAllTextAsync(Path.Combine(PendingDir, "0000000000000000000-1-old.json"), "{" + ReleasedRecordJson + "}");
+        var committed = new List<CommandRecord>();
+
+        var outcome = await journal.FoldAsync(NeverCommittedAsync, (_, records, _) =>
+        {
+            committed.AddRange(records);
+            return Task.CompletedTask;
+        }, wait: true);
+
+        outcome.Should().Be(new FoldOutcome(true, 1, 0));
+        committed.Should().ContainSingle().Which.BaselineTokens.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task FoldAsync_FileWithAnUnknownField_FoldsTheRecord()
+    {
+        var journal = Journal;
+        Directory.CreateDirectory(PendingDir);
+        await File.WriteAllTextAsync(
+            Path.Combine(PendingDir, "0000000000000000000-1-future.json"),
+            "{" + ReleasedRecordJson + ",\"FutureField\":1}");
+        var committed = new List<CommandRecord>();
+
+        var outcome = await journal.FoldAsync(NeverCommittedAsync, (_, records, _) =>
+        {
+            committed.AddRange(records);
+            return Task.CompletedTask;
+        }, wait: true);
+
+        outcome.Should().Be(new FoldOutcome(true, 1, 0));
+        committed.Should().ContainSingle();
     }
 
     [Fact]

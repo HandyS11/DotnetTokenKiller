@@ -56,6 +56,12 @@ public sealed record CommandRecord
     /// <summary>Percentage of tokens saved.</summary>
     public double SavingsPercentage { get; init; }
 
+    /// <summary>
+    /// Estimated tokens the reader would have received without dtk (see <see cref="ReadBaseline"/>), or
+    /// <see langword="null"/> when no baseline was recorded.
+    /// </summary>
+    public int? BaselineTokens { get; init; }
+
     /// <summary>Total wall-clock time for the command.</summary>
     public TimeSpan ExecutionTime { get; init; }
 

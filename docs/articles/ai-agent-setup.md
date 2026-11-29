@@ -1112,7 +1112,7 @@ For any AI agent that runs terminal commands, the general approach is:
 
 1. Install DTK globally: `dotnet tool install -g DotnetTokenKiller`
 2. Configure the agent to prefix `dotnet build|test|restore|clean|format|list package|publish|pack` with `dtk`
-3. The agent receives compact, filtered output — reducing token usage by 50–98%
+3. The agent receives compact, filtered output — cutting dotnet's output by 50–98%
 
 ## Upgrading dtk
 

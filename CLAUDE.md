@@ -391,6 +391,11 @@ A tracked run writes one JSON file to `<database file>.pending/` beside the trac
 nor duplicated. A warm-up folds in the background when 64 or more files wait. `SqliteLoaderTests` uses `gain`
 as its positive control for that reason. `:memory:` data sources insert directly.
 
+A tracked run also records a read baseline (`baseline_tokens`, `ReadBaseline`): the tokens of the last N raw lines
+under `--max-lines N`, at most `ReaderLimitTokens` (8,000), else `min(raw, 8000)`. `gain` reports a `NULL`
+`baseline_tokens` as `min(input, 8000)` and counts the run as estimated. An older dtk folding the shared journal drops
+the field.
+
 ## Tee Logging
 
 A truncated tee log's sole signal is its body's last line, `[dtk: output truncated at <N> bytes]`

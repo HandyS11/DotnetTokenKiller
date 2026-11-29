@@ -389,6 +389,28 @@ public sealed class FilteredOutputPipeline(
         }
     }
 
+    /// <summary>
+    /// What the reader would have received without dtk: under a cap the last lines of the raw output, otherwise the
+    /// raw output; either way at most the reader limit, and never more than the raw tokens.
+    /// </summary>
+    /// <param name="maxLines">The run's <c>--max-lines</c>, zero or less when uncapped.</param>
+    /// <param name="stripped">The ANSI-stripped raw output.</param>
+    /// <param name="inputTokens">The tokens in the raw output.</param>
+    /// <param name="tokenizer">The tokenizer to estimate with.</param>
+    /// <returns>The baseline in tokens.</returns>
+    private static int BaselineFor(int maxLines, string stripped, int inputTokens, TokenizerModel tokenizer)
+    {
+        if (maxLines <= 0)
+        {
+            return ReadBaseline.Uncapped(inputTokens);
+        }
+
+        return stripped.Length == 0
+            ? 0
+            : Math.Min(ReadBaseline.Uncapped(inputTokens),
+                TokenEstimator.Estimate(RawTail.LastLines(stripped, maxLines), tokenizer));
+    }
+
     private async Task TrackIfEnabledAsync(
         PreparedRun prepared,
         FilteredOutputRequest request,
@@ -429,7 +451,8 @@ public sealed class FilteredOutputPipeline(
             {
                 Success = request.ExitCode == 0,
                 Outcome = outcome,
-                Source = request.Source
+                Source = request.Source,
+                BaselineTokens = BaselineFor(request.Options.MaxLines, stripped, inputTokens, config.Tracking.Tokenizer)
             };
 
             await tracker.RecordAsync(record, cancellationToken).ConfigureAwait(false);

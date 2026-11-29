@@ -39,4 +39,28 @@ public class RawTailTests
     {
         RawTail.Last(string.Empty).Should().BeEmpty();
     }
+
+    [Theory]
+    [InlineData("a\nb\nc\n", 2, "b\nc\n")]
+    [InlineData("a\nb\nc", 2, "b\nc")] // no final newline
+    [InlineData("a\n\n\nd\n", 3, "\n\nd\n")] // blank lines count
+    [InlineData("a\r\nb\r\n", 1, "b\r\n")] // CRLF is kept as it is
+    [InlineData("one\n", 5, "one\n")] // fewer lines than asked
+    [InlineData("", 3, "")]
+    [InlineData("abc", 1, "abc")]
+    [InlineData("\n\n\n", 1, "\n")]
+    public void LastLines_ReturnsWhatTailWouldPrint(string text, int lines, string expected)
+    {
+        RawTail.LastLines(text, lines).Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void LastLines_ZeroOrNegative_Throws(int lines)
+    {
+        var act = () => RawTail.LastLines("a\n", lines);
+
+        act.Should().Throw<ArgumentOutOfRangeException>();
+    }
 }

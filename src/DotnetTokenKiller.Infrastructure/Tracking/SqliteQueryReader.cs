@@ -81,11 +81,13 @@ internal sealed class SqliteQueryReader(
         long totalOutput = 0;
         long totalSaved = 0;
         var totalMs = 0.0;
+        long totalBaseline = 0;
+        var estimatedRuns = 0;
 
         // Accumulate per-command, per-status rows before building CommandGainDetail
         var grouped =
             new Dictionary<string, List<(bool Success, int RunCount, long SumInput, long SumOutput, long SumSaved, double
-                AvgPct, double SumMs)>>(StringComparer.Ordinal);
+                AvgPct, double SumMs, long SumBaseline)>>(StringComparer.Ordinal);
 
 #pragma warning disable CA2007 // await using disposal does not support ConfigureAwait
         await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
@@ -100,12 +102,15 @@ internal sealed class SqliteQueryReader(
             var sumSaved = reader.GetInt64(5);
             var avgPct = reader.GetDouble(6);
             var sumMs = reader.GetDouble(7);
+            var sumBaseline = reader.GetInt64(8);
 
             totalCommands += runCount;
             totalInput += sumInput;
             totalOutput += sumOutput;
             totalSaved += sumSaved;
             totalMs += sumMs;
+            totalBaseline += sumBaseline;
+            estimatedRuns += reader.GetInt32(9);
 
             if (!grouped.TryGetValue(cmdName, out var rows))
             {
@@ -113,8 +118,11 @@ internal sealed class SqliteQueryReader(
                 grouped[cmdName] = rows;
             }
 
-            rows.Add((success, runCount, sumInput, sumOutput, sumSaved, avgPct, sumMs));
+            rows.Add((success, runCount, sumInput, sumOutput, sumSaved, avgPct, sumMs, sumBaseline));
         }
+
+        var medianInput = await ReadMedianAsync(reader, ct).ConfigureAwait(false);
+        var medianOutput = await ReadMedianAsync(reader, ct).ConfigureAwait(false);
 
         var commandDetails = new Dictionary<string, CommandGainDetail>(StringComparer.Ordinal);
         foreach (var (cmdName, rows) in grouped)
@@ -127,11 +135,15 @@ internal sealed class SqliteQueryReader(
             long totalSavedCmd = 0;
             var weightedPctSum = 0.0;
             var totalMsCmd = 0.0;
+            long totalBaselineCmd = 0;
 
-            foreach (var (success, runCount, sumInput, sumOutput, sumSaved, avgPct, sumMs) in rows)
+            foreach (var (success, runCount, sumInput, sumOutput, sumSaved, avgPct, sumMs, sumBaseline) in rows)
             {
                 var statusDetail = new CommandGainDetail(runCount, sumInput, sumOutput, sumSaved, avgPct,
-                    TotalExecutionTime: TimeSpan.FromMilliseconds(sumMs));
+                    TotalExecutionTime: TimeSpan.FromMilliseconds(sumMs))
+                {
+                    TotalBaselineTokens = sumBaseline
+                };
                 if (success)
                 {
                     successDetail = statusDetail;
@@ -147,18 +159,37 @@ internal sealed class SqliteQueryReader(
                 totalSavedCmd += sumSaved;
                 weightedPctSum += runCount * avgPct;
                 totalMsCmd += sumMs;
+                totalBaselineCmd += sumBaseline;
             }
 
             // Run-count-weighted average of the per-status SQL AVG(savings_percentage) values,
             // keeping the same per-run-average semantics as SuccessDetail/FailureDetail.
             var avgPctCmd = totalRunsCmd > 0 ? weightedPctSum / totalRunsCmd : 0.0;
             commandDetails[cmdName] = new CommandGainDetail(totalRunsCmd, totalInputCmd, totalOutputCmd, totalSavedCmd,
-                avgPctCmd, successDetail, failureDetail, TimeSpan.FromMilliseconds(totalMsCmd));
+                avgPctCmd, successDetail, failureDetail, TimeSpan.FromMilliseconds(totalMsCmd))
+            {
+                TotalBaselineTokens = totalBaselineCmd
+            };
         }
 
         var averagePct = totalInput > 0 ? (double)totalSaved / totalInput * 100.0 : 0.0;
         return new GainSummary(totalCommands, totalInput, totalOutput, totalSaved, averagePct, commandDetails,
-            TimeSpan.FromMilliseconds(totalMs));
+            TimeSpan.FromMilliseconds(totalMs))
+        {
+            TotalBaselineTokens = totalBaseline,
+            EstimatedBaselineRuns = estimatedRuns,
+            MedianInputTokens = medianInput,
+            MedianOutputTokens = medianOutput
+        };
+    }
+
+    /// <summary>Reads the next result set's single value, or 0 when the set has no row (nothing matched).</summary>
+    /// <param name="reader">The reader positioned after the previous result set.</param>
+    /// <param name="ct">Cancellation token.</param>
+    private static async Task<int> ReadMedianAsync(SqliteDataReader reader, CancellationToken ct)
+    {
+        await reader.NextResultAsync(ct).ConfigureAwait(false);
+        return await reader.ReadAsync(ct).ConfigureAwait(false) ? reader.GetInt32(0) : 0;
     }
 
     /// <summary>Maps a <c>GetHistoryAsync</c> query's rows into <see cref="CommandRecord"/> values.</summary>
@@ -186,6 +217,9 @@ internal sealed class SqliteQueryReader(
                 ? parsedSource
                 : RunSource.Run;
 
+            // NULL on a row written before the column existed, or by a dtk that does not know it.
+            int? baselineTokens = await reader.IsDBNullAsync(11, ct).ConfigureAwait(false) ? null : reader.GetInt32(11);
+
             results.Add(new CommandRecord(
                 DateTimeOffset.ParseExact(reader.GetString(0), "O", CultureInfo.InvariantCulture,
                     DateTimeStyles.RoundtripKind),
@@ -196,7 +230,8 @@ internal sealed class SqliteQueryReader(
             {
                 Success = reader.GetInt32(8) != 0,
                 Outcome = outcome,
-                Source = source
+                Source = source,
+                BaselineTokens = baselineTokens
             });
         }
 

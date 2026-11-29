@@ -17,4 +17,14 @@ public sealed record CommandGainDetail(
     double AverageSavingsPercentage,
     CommandGainDetail? SuccessDetail = null,
     CommandGainDetail? FailureDetail = null,
-    TimeSpan TotalExecutionTime = default);
+    TimeSpan TotalExecutionTime = default)
+{
+    /// <summary>What the readers of these runs would have received without dtk (see <see cref="GainSummary"/>).</summary>
+    public long TotalBaselineTokens { get; init; }
+
+    /// <summary>Tokens saved against the read baseline: <see cref="TotalBaselineTokens"/> minus the output.</summary>
+    public long ReadSavedTokens => TotalBaselineTokens - TotalOutputTokens;
+
+    /// <summary>The net saving as a share of the read baseline, or <see langword="null"/> for no baseline or a loss.</summary>
+    public double? ReadSavingsPercentage => ReadBaseline.SavedPercentage(TotalBaselineTokens, TotalOutputTokens);
+}

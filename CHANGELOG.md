@@ -9,6 +9,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `dtk gain --json` adds `TotalBaselineTokens`, `EstimatedBaselineRuns`, `MedianInputTokens`, `MedianOutputTokens`,
+  `ReadSavedTokens` and `ReadSavingsPercentage` to the summary, and `TotalBaselineTokens`, `ReadSavedTokens` and
+  `ReadSavingsPercentage` to each command; `--export csv` adds a last column, `baseline_tokens`, empty when the run has
+  none. Existing fields keep their meaning. Rows without a recorded baseline are estimated and counted on their own
+  line, `Read without dtk is estimated for N of M runs (no recorded baseline).`
 - `dtk log <subcommand> --filtered` prints a saved run through its filter again, with the exit code and the arguments
   its log recorded, and writes no new log. It lists every warning of a build, publish or pack, takes `--max-lines` and,
   on a test log, `--names` and `--show-output`, and notes a log cut at its byte cap. What a cap cut is one command away
@@ -18,6 +23,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- `dtk gain` leads with `Read without dtk`: what the reader of each run would have received, the last N lines under
+  `--max-lines N`, otherwise the raw output, and never more than 8,000 tokens, capped or not. It keeps the raw total as `dotnet printed`, adds
+  `Typical run` (the median run), and reports net savings: a command whose verdict lines outweigh its output shows a
+  negative figure and no percentage. The table's `Avg%` column is now `Saved%`, the row's net saving over its
+  baseline. The percentages in the README and the docs now describe compression of dotnet's output.
 - A failing `dotnet test` run that `--max-lines` would cut lists its failures first, one line each (`FAILURES (12), one
   line each:`), so a cap keeps as many different failures as fit instead of the first few in full.
 - The cap footer reads `… 7 more lines (dtk log test --filtered)` (`dtk log` still for `stryker` and `jb cleanupcode`,

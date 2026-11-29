@@ -272,6 +272,120 @@ public class FilteredOutputPipelineTests
             Arg.Any<CancellationToken>());
     }
 
+    private const string TenLines = "l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\n";
+
+    [Fact]
+    public async Task ProcessAsync_NoCap_RecordsTheRawTokensAsTheBaseline()
+    {
+        _filter.Apply(Arg.Any<string>(), Arg.Any<int>()).Returns("filtered");
+
+        await _sut.ProcessAsync(Request(), NullTeeSession.Instance);
+
+        await _tracker.Received(1).RecordAsync(
+            Arg.Is<CommandRecord>(r => r.InputTokens > 0 && r.BaselineTokens == r.InputTokens),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ProcessAsync_NoCap_LargeRaw_ClampsTheBaselineAtTheReaderLimit()
+    {
+        _filter.Apply(Arg.Any<string>(), Arg.Any<int>()).Returns("filtered");
+        var raw = string.Concat(Enumerable.Repeat(
+            "App.cs(1,1): error CS0029: Cannot convert type 'string' to 'int'\n", 2000));
+
+        await _sut.ProcessAsync(Request(raw: raw), NullTeeSession.Instance);
+
+        await _tracker.Received(1).RecordAsync(
+            Arg.Is<CommandRecord>(r => r.InputTokens > 8000 && r.BaselineTokens == 8000),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ProcessAsync_MaxLines_LargeTail_ClampsTheBaselineAtTheReaderLimit()
+    {
+        _filter.Apply(Arg.Any<string>(), Arg.Any<int>()).Returns("filtered\n✓ ok\n");
+        var raw = string.Concat(Enumerable.Repeat(
+            "App.cs(1,1): error CS0029: Cannot convert type 'string' to 'int'\n", 2000));
+
+        await _sut.ProcessAsync(Request(raw: raw, options: new OutputOptions(MaxLines: 1500)),
+            NullTeeSession.Instance);
+
+        await _tracker.Received(1).RecordAsync(
+            Arg.Is<CommandRecord>(r => r.InputTokens > 8000 && r.BaselineTokens == 8000),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ProcessAsync_MaxLines_RecordsTheTokensOfTheRawTail()
+    {
+        _filter.Apply(Arg.Any<string>(), Arg.Any<int>()).Returns("filtered\n✓ ok\n");
+        var expected = TokenEstimator.Estimate("l8\nl9\nl10\n");
+
+        await _sut.ProcessAsync(Request(raw: TenLines, options: new OutputOptions(MaxLines: 3)),
+            NullTeeSession.Instance);
+
+        await _tracker.Received(1).RecordAsync(
+            Arg.Is<CommandRecord>(r => r.BaselineTokens == expected), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ProcessAsync_MaxLines_LargerThanTheOutput_BaselineIsTheWholeRaw()
+    {
+        _filter.Apply(Arg.Any<string>(), Arg.Any<int>()).Returns("filtered\n✓ ok\n");
+
+        await _sut.ProcessAsync(Request(raw: TenLines, options: new OutputOptions(MaxLines: 50)),
+            NullTeeSession.Instance);
+
+        await _tracker.Received(1).RecordAsync(
+            Arg.Is<CommandRecord>(r => r.BaselineTokens == r.InputTokens), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ProcessAsync_Baseline_NeverExceedsTheRawTokens()
+    {
+        _filter.Apply(Arg.Any<string>(), Arg.Any<int>()).Returns("filtered\n✓ ok\n");
+        var counter = new ChunkedTokenCounter(TokenizerModel.Cl100kBase, ChunkedTokenCounter.DefaultMinChunkChars,
+            static (_, _) => 1);
+        counter.Append(TenLines);
+        counter.Finish(string.Empty);
+        var request = Request(raw: TenLines, options: new OutputOptions(MaxLines: 5)) with
+        {
+            InputTokenCounter = counter
+        };
+        var tailTokens = TokenEstimator.Estimate("l6\nl7\nl8\nl9\nl10\n");
+
+        await _sut.ProcessAsync(request, NullTeeSession.Instance);
+
+        await _tracker.Received(1).RecordAsync(
+            Arg.Is<CommandRecord>(r => r.BaselineTokens == r.InputTokens && r.InputTokens < tailTokens),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ProcessAsync_EmptyRaw_RecordsZeroBaseline()
+    {
+        _filter.Apply(Arg.Any<string>(), Arg.Any<int>()).Returns("✓ dotnet format (nothing to format)\n");
+
+        await _sut.ProcessAsync(Request(raw: "", options: new OutputOptions(MaxLines: 6)), NullTeeSession.Instance);
+
+        await _tracker.Received(1).RecordAsync(
+            Arg.Is<CommandRecord>(r => r.BaselineTokens == 0), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ProcessAsync_RawTailFallback_RecordsTheBaselineByTheSameRule()
+    {
+        _filter.Apply(Arg.Any<string>(), Arg.Any<int>()).Returns("");
+        var expected = TokenEstimator.Estimate("b\nc\n");
+
+        await _sut.ProcessAsync(Request(raw: "a\nb\nc\n", exitCode: 1, options: new OutputOptions(MaxLines: 2)),
+            NullTeeSession.Instance);
+
+        await _tracker.Received(1).RecordAsync(
+            Arg.Is<CommandRecord>(r => r.Outcome == RunOutcome.RawTailFallback && r.BaselineTokens == expected),
+            Arg.Any<CancellationToken>());
+    }
+
     [Fact]
     public async Task ProcessAsync_EmptyFilterOutputOnFailure_RecordsRawTailFallback()
     {
