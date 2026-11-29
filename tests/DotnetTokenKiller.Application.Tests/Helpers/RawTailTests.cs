@@ -47,6 +47,8 @@ public class RawTailTests
     [InlineData("a\r\nb\r\n", 1, "b\r\n")] // CRLF is kept as it is
     [InlineData("one\n", 5, "one\n")] // fewer lines than asked
     [InlineData("", 3, "")]
+    [InlineData("abc", 1, "abc")]
+    [InlineData("\n\n\n", 1, "\n")]
     public void LastLines_ReturnsWhatTailWouldPrint(string text, int lines, string expected)
     {
         RawTail.LastLines(text, lines).Should().Be(expected);

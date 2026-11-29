@@ -2,7 +2,7 @@
 
 A .NET CLI proxy that reduces LLM token usage by filtering the verbose output of `dotnet` commands
 down to only what matters. Prefix `build`, `test`, `restore`, `clean`, `format`, `list package`,
-`publish`, `pack` and more with `dtk` for 60–90% fewer tokens — per-command filters, token analytics, and
+`publish`, `pack` and more with `dtk` to cut dotnet's output by 60–90% — per-command filters, token analytics, and
 one-command setup for 17 AI coding agents.
 
 ## Why
@@ -68,12 +68,13 @@ Unknown subcommands pass through to `dotnet` unchanged. Filtered runs also take 
 
 ## Features
 
-- Build filtering — keeps only errors, warnings, and a compact summary (~78% savings)
-- Test filtering — removes adapter banners, license warnings, and reflection stack frames (~84% savings)
-- Restore/Clean filtering — condenses output to essentials (~47–98% savings)
+- Build filtering — keeps only errors, warnings, and a compact summary (~78% of dotnet's output removed)
+- Test filtering — removes adapter banners, license warnings, and reflection stack frames (~84% of dotnet's output
+  removed)
+- Restore/Clean filtering — condenses output to essentials (~47–98% of dotnet's output removed)
 - Format filtering — shows only violations with workspace-relative paths
 - `list package` filtering — collapses per-TFM duplication across plain, `--outdated`,
-  `--deprecated`, and `--vulnerable` (~80.9% savings)
+  `--deprecated`, and `--vulnerable` (~80.9% of dotnet's output removed)
 - Publish/Pack filtering — the build's error/warning summary, plus the publish directories or created
   packages on success
 - `tool restore`, `ef`, Stryker and `jb cleanupcode` filtering — restored tools, EF Core results, mutation score and

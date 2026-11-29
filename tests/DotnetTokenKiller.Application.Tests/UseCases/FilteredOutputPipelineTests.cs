@@ -301,6 +301,21 @@ public class FilteredOutputPipelineTests
     }
 
     [Fact]
+    public async Task ProcessAsync_MaxLines_LargeTail_ClampsTheBaselineAtTheReaderLimit()
+    {
+        _filter.Apply(Arg.Any<string>(), Arg.Any<int>()).Returns("filtered\n✓ ok\n");
+        var raw = string.Concat(Enumerable.Repeat(
+            "App.cs(1,1): error CS0029: Cannot convert type 'string' to 'int'\n", 2000));
+
+        await _sut.ProcessAsync(Request(raw: raw, options: new OutputOptions(MaxLines: 1500)),
+            NullTeeSession.Instance);
+
+        await _tracker.Received(1).RecordAsync(
+            Arg.Is<CommandRecord>(r => r.InputTokens > 8000 && r.BaselineTokens == 8000),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task ProcessAsync_MaxLines_RecordsTheTokensOfTheRawTail()
     {
         _filter.Apply(Arg.Any<string>(), Arg.Any<int>()).Returns("filtered\n✓ ok\n");

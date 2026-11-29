@@ -224,7 +224,10 @@ public sealed class PendingRecordJournalTests : IDisposable
         journal.Count().Should().Be(0);
     }
 
-    /// <summary>The eleven properties a 0.13.0 dtk writes, in the order it writes them.</summary>
+    /// <summary>
+    /// The twelve keys a 0.13.0 dtk writes (<c>Version</c> and the eleven data properties), in the order it writes
+    /// them.
+    /// </summary>
     private const string ReleasedRecordJson =
         "\"Version\":1,\"Timestamp\":\"2026-11-20T10:00:00.0000000+00:00\",\"Command\":\"build\"," +
         "\"ProjectPath\":\"/proj\",\"InputTokens\":1000,\"OutputTokens\":150,\"SavedTokens\":850," +

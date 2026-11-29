@@ -1,6 +1,6 @@
 # Token Analytics
 
-DTK tracks token counts for every run, comparing the raw `dotnet` output against the filtered result. This lets you measure exactly how much context you're saving.
+DTK tracks token counts for every run, comparing the raw `dotnet` output against the filtered result. This lets you estimate how much context you're saving, by a stated rule (see [Raw output and what a reader receives](#raw-output-and-what-a-reader-receives)).
 
 ## Viewing Analytics
 
@@ -27,7 +27,7 @@ Tokens saved:      610.3K (85.4%)
 Typical run:       359 → 19 tokens (median)
 Total exec time:   5h30m (avg 22.5s)
 Efficiency meter: █████████████████████░░░ 85.4%
-Read without dtk is estimated for 878 of 878 runs: they have no recorded baseline.
+Read without dtk is estimated for 878 of 878 runs (no recorded baseline).
 
 By Command
 ─────────────────────────────────────────────────────────────────────────────────────────
@@ -70,11 +70,11 @@ The recap block above the table replaces the old in-table `TOTAL` row:
 | **Read without dtk** | Total tokens the reader of each run would have received without dtk (see [Raw output and what a reader receives](#raw-output-and-what-a-reader-receives)) |
 | **Read with dtk** | Total tokens in the filtered DTK output |
 | **Tokens saved** | Read without dtk minus Read with dtk, net of every run's verdict line, with the overall percentage in parentheses |
-| **Typical run** | The median run, as `input → output` tokens: the raw output and the filtered output of the run in the middle |
+| **Typical run** | Two independent medians, as `input → output` tokens: the median of what `dotnet` printed per run, then the median of what DTK printed per run. They need not come from the same run |
 | **Total exec time** | Summed wall-clock time, with the per-run average in parentheses |
 | **Efficiency meter** | A 24-character `█`/`░` bar proportional to the overall savings percentage |
 
-When some runs have no recorded baseline, one more line follows the meter: `Read without dtk is estimated for {n} of {total} runs: they have no recorded baseline.`
+When some runs have no recorded baseline, one more line follows the meter: `Read without dtk is estimated for {n} of {total} runs (no recorded baseline).`
 
 The `By Command` table splits each command into `(ok)` / `(fail)` rows, with a blank
 spacer row between commands so each group reads as one block:
@@ -93,7 +93,7 @@ spacer row between commands so each group reads as one block:
 
 `dotnet printed` is everything `dotnet` wrote. An agent rarely reads all of it: a command piped into `tail`, or a tool that keeps only the end of a long result, shows it a part.
 
-`Read without dtk` applies the reader's own limit to each run. When the run was capped with `--max-lines N` (which is what the hooks turn `| tail -N` into), the reader would have received the last N lines of the raw output. Otherwise it would have received the raw output, at most 8,000 tokens, which is about the 30,000 characters Claude Code keeps of one Bash result (`BASH_MAX_OUTPUT_LENGTH`). The figure never exceeds the raw tokens.
+`Read without dtk` applies the reader's own limit to each run. When the run was capped with `--max-lines N` (which is what the hooks turn `| tail -N` or `| head -N` into), the reader would have received the last N lines of the raw output. Otherwise it would have received the raw output. Either way a baseline is never more than 8,000 tokens, capped or not, which is about the 30,000 characters Claude Code keeps of one Bash result (`BASH_MAX_OUTPUT_LENGTH`). The figure never exceeds the raw tokens. The limit is applied to the baseline only, so a run in which dtk itself printed more than 8,000 tokens counts in full and can show a loss.
 
 Runs recorded before this version, or folded by an older dtk, have no baseline and are estimated with the 8,000-token rule alone. The line under the recap counts them. `Read without dtk` is an estimate with a stated rule, not a measurement.
 
@@ -142,10 +142,13 @@ dtk gain --export csv --project
 | `project_path` | Working directory when the command ran |
 | `input_tokens` | Estimated tokens in the raw output |
 | `output_tokens` | Estimated tokens in the filtered output |
-| `saved_tokens` | Tokens saved by filtering |
-| `savings_pct` | Percentage of tokens saved |
+| `saved_tokens` | `input_tokens` − `output_tokens`, clamped at zero |
+| `savings_pct` | `saved_tokens` as a percentage of `input_tokens` |
 | `execution_time_ms` | Wall-clock time for the command in milliseconds |
-| `baseline_tokens` | Tokens the reader would have received without dtk; empty when the run has none recorded |
+| `success` | `1` when the command exited with 0, else `0` |
+| `outcome` | How the output was produced (see [Filter coverage](#filter-coverage)) |
+| `source` | `Run` or `Pipe` (see [Filter coverage](#filter-coverage)) |
+| `baseline_tokens` | Tokens the reader would have received without dtk; empty when the run has none recorded. The row's read saving is `baseline_tokens` − `output_tokens` |
 
 Fields containing commas, quotes, or newlines are RFC 4180-quoted.
 

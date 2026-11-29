@@ -391,9 +391,9 @@ public sealed class FilteredOutputPipeline(
 
     /// <summary>
     /// What the reader would have received without dtk: under a cap the last lines of the raw output, otherwise the
-    /// raw output up to the reader limit. Never more than the raw tokens.
+    /// raw output; either way at most the reader limit, and never more than the raw tokens.
     /// </summary>
-    /// <param name="maxLines">The run's <c>--max-lines</c>, 0 when uncapped.</param>
+    /// <param name="maxLines">The run's <c>--max-lines</c>, zero or less when uncapped.</param>
     /// <param name="stripped">The ANSI-stripped raw output.</param>
     /// <param name="inputTokens">The tokens in the raw output.</param>
     /// <param name="tokenizer">The tokenizer to estimate with.</param>
@@ -407,7 +407,8 @@ public sealed class FilteredOutputPipeline(
 
         return stripped.Length == 0
             ? 0
-            : Math.Min(inputTokens, TokenEstimator.Estimate(RawTail.LastLines(stripped, maxLines), tokenizer));
+            : Math.Min(ReadBaseline.Uncapped(inputTokens),
+                TokenEstimator.Estimate(RawTail.LastLines(stripped, maxLines), tokenizer));
     }
 
     private async Task TrackIfEnabledAsync(

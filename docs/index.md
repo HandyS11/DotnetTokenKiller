@@ -64,10 +64,10 @@ Build failed with 1 error(s) in 5.4s</pre>
 </div>
 
 <dl class="dtk-stats">
-<div class="dtk-stat"><dt>78%</dt><dd>of build output</dd></div>
-<div class="dtk-stat"><dt>84%</dt><dd>of test output</dd></div>
-<div class="dtk-stat"><dt>98%</dt><dd>of clean output</dd></div>
-<div class="dtk-stat"><dt>81%</dt><dd>of list package output</dd></div>
+<div class="dtk-stat"><dt>78%</dt><dd>of build output removed</dd></div>
+<div class="dtk-stat"><dt>84%</dt><dd>of test output removed</dd></div>
+<div class="dtk-stat"><dt>98%</dt><dd>of clean output removed</dd></div>
+<div class="dtk-stat"><dt>81%</dt><dd>of list package output removed</dd></div>
 </dl>
 
 <section class="dtk-section">

@@ -629,7 +629,7 @@ public class GainCommandTests
             await new GainCommand(useCase, first, new StringWriter())
                 .RunAsync(new GainCommandSettings(), CancellationToken.None);
             first.Output.Should().Contain("Read without dtk:  8.0K");
-            first.Output.Should().Contain("Read without dtk is estimated for 1 of 1 runs");
+            first.Output.Should().Contain("Read without dtk is estimated for 1 of 1 runs (no recorded baseline).");
 
             await tracker.RecordAsync(new CommandRecord(
                 DateTimeOffset.UtcNow,

@@ -343,7 +343,7 @@ Tokens saved:      3.2M (87.6%)
 Typical run:       285 → 19 tokens (median)
 Total exec time:   21h21m (avg 16.5s)
 Efficiency meter: █████████████████████░░░ 87.6%
-Read without dtk is estimated for 4645 of 4645 runs: they have no recorded baseline.
+Read without dtk is estimated for 4645 of 4645 runs (no recorded baseline).
 
 By Command
 ───────────────────────────────────────────────────────────────────────────────────────────

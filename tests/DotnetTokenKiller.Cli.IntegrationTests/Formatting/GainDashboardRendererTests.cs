@@ -8,11 +8,10 @@ namespace DotnetTokenKiller.Cli.IntegrationTests.Formatting;
 
 public class GainDashboardRendererTests
 {
-    private static GainSummary MakeSummary(
-        long totalBaseline = 2500,
-        long totalSaved = 2100,
-        TimeSpan? execTime = null)
+    private static GainSummary MakeSummary()
     {
+        const long totalBaseline = 2500;
+        const long totalSaved = 2100;
         var successDetail = new CommandGainDetail(3, 1500, 250, 1250, 83.3,
             TotalExecutionTime: TimeSpan.FromMilliseconds(1500))
         { TotalBaselineTokens = 1500 };
@@ -25,8 +24,7 @@ public class GainDashboardRendererTests
                 TimeSpan.FromMilliseconds(2500))
             { TotalBaselineTokens = totalBaseline }
         };
-        return new GainSummary(5, 2500, 400, totalSaved, 84.0, details,
-            execTime ?? TimeSpan.FromMilliseconds(2500))
+        return new GainSummary(5, 2500, 400, totalSaved, 84.0, details, TimeSpan.FromMilliseconds(2500))
         { TotalBaselineTokens = totalBaseline };
     }
 
@@ -155,7 +153,7 @@ public class GainDashboardRendererTests
         var console = Render(summary);
 
         console.Output.Should().Contain(
-            "Read without dtk is estimated for 3 of 5 runs: they have no recorded baseline.");
+            "Read without dtk is estimated for 3 of 5 runs (no recorded baseline).");
     }
 
     [Fact]

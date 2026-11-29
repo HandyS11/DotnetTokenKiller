@@ -5,7 +5,7 @@ namespace DotnetTokenKiller.Domain.Tracking;
 /// </summary>
 public static class ReadBaseline
 {
-    /// <summary>The most tokens of an uncapped run's raw output a reader is assumed to read.</summary>
+    /// <summary>The most tokens of a run's raw output, capped or not, a reader is assumed to read.</summary>
     public const int ReaderLimitTokens = 8000;
 
     /// <summary>The baseline of an uncapped run: its raw tokens, at most <see cref="ReaderLimitTokens"/>.</summary>

@@ -61,7 +61,7 @@ internal static class GainDashboardRenderer
         if (summary.EstimatedBaselineRuns > 0)
         {
             console.MarkupLine(
-                $"Read without dtk is estimated for {summary.EstimatedBaselineRuns.ToString(CultureInfo.InvariantCulture)} of {summary.TotalCommands.ToString(CultureInfo.InvariantCulture)} runs: they have no recorded baseline.");
+                $"Read without dtk is estimated for {summary.EstimatedBaselineRuns.ToString(CultureInfo.InvariantCulture)} of {summary.TotalCommands.ToString(CultureInfo.InvariantCulture)} runs (no recorded baseline).");
         }
 
         console.WriteLine();
@@ -89,6 +89,7 @@ internal static class GainDashboardRenderer
 
         console.MarkupLine("[bold]By Command[/]");
 
+        // Zeroed outer padding offsets Saved% being two characters wider than Avg% was: rows are no wider than before.
         var table = new Table()
             .Border(TableBorder.Horizontal)
             .AddColumn(new TableColumn("Command").PadLeft(0))
