@@ -264,7 +264,7 @@ public sealed class ReleasedOwnedFileHashesTests : IDisposable
     [Fact]
     public void ReleasedHashes_IncludeTheV0130Bodies()
     {
-        // The hashes of the bodies dtk 0.13.0 wrote (and 0.14.0 will keep writing until the rule changes), spelled out.
+        // The hashes of the bodies dtk 0.13.0 wrote, spelled out.
         IntegrationInstructions.ReleasedCursorRuleHashes
             .Should().Contain("3d14077e678f27920defe9c78972f564dbdda24d430d299b72fe9ff54bb7ad0f");
         IntegrationInstructions.ReleasedMarkdownRuleHashes
